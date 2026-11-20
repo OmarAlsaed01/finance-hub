@@ -1,0 +1,11 @@
+# Real data and secrets. None of this is ever committed.
+raw/
+hub.sqlite
+hub.sqlite-journal
+hub.sqlite.tmp
+config.toml
+logs/
+secret.dpapi
+# Python
+__pycache__/
+*.pyc

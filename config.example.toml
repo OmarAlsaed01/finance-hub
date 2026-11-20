@@ -1,0 +1,14 @@
+# Copy to config.toml (git-ignored). All values here are invented.
+
+max_requests_per_day = 8     # hard stop; SimpleFIN allows about 24
+stale_hours = 20             # `pull.py --if-stale` skips if the last good pull is newer
+backup_dir = "E:/finance-hub-backup"   # example only; set to your own drive
+
+# SimpleFIN has no account-type field. Tag each account yourself.
+# Key is "conn_id/account_id", exactly as report.py prints it.
+# "ignore" hides an account (for example an empty one) from the report and the
+# tools, and skips its backfill follow-up. Its data is still saved in raw/.
+[kinds]
+"conn-example-1/acct-example-1" = "checking"
+"conn-example-2/acct-example-2" = "card"
+"conn-example-2/acct-example-3" = "ignore"
