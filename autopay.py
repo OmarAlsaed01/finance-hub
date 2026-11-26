@@ -8,7 +8,8 @@ new statement replaces the old item by itself.
 Amount = statement balance minus credits posted after the close and more than WINDOW_DAYS
 before the pay date (early payments). The autopay itself posts inside the window, so it
 can't cancel its own item. Paid in full early -> no item. No statement balance (an unlinked
-card, or history too short) -> an item with no amount, which shows as a reminder.
+card without a statement entered, or history too short) -> an item with no amount, which
+shows as a reminder. An unlinked card's amount is its statement_remaining (manual_statement.py).
 
 A hand-written watch.toml item for the same account on the same date wins, so an amount
 typed in by hand is never doubled or overridden. Same date only: two cards paid from one
@@ -37,7 +38,13 @@ def generated(con, accounts, entries) -> list:
             continue
         item = {"date": c["statement_pay_date"], "account": str(pay_from), "source": "cycle",
                 "note": f"autopay for {a['name']}, statement closed {c['last_close']}"}
-        if c.get("statement_balance") is not None and con is not None:
+        if c.get("statement_source") == "entered by hand":
+            # Unlinked card: payments are manual events, already in statement_remaining.
+            owed = -int(Decimal(c["statement_remaining"]).scaleb(2))
+            if owed <= 0:
+                continue
+            item["amount"] = str(Decimal(owed).scaleb(-2))
+        elif c.get("statement_balance") is not None and con is not None:
             owed = -int(Decimal(c["statement_balance"]).scaleb(2))  # a card owed is negative
             owed -= _early_credits(con, a["id"], c["last_close"], c["statement_pay_date"])
             if owed <= 0:

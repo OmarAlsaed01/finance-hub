@@ -4,7 +4,7 @@ Every command runs without prompts, so Claude (or a script) can drive it.
   python manual.py show  [--date D] [--json]
   python manual.py check [--json]
   python manual.py trueup   <account> <date> <amount> (--posted D ... | --none-posted | --all-posted)
-  python manual.py snapshot <account> <date> <amount>
+  python manual.py snapshot <account> <date> <amount> [--statement-close D]
   python manual.py event    <account> <date> <amount> [--note TEXT]
   writes also take: --dry-run (preview, write nothing), --json, --source NAME (default "manual")
 
@@ -13,6 +13,8 @@ already in the balance (--posted DATE, repeatable) or --none-posted / --all-post
 one of these it stops with an error listing the dates (exit code 2); it never asks.
 Definitions: manual.toml. History: manual_log.csv, append-only. Both git-ignored (real data).
 Signs follow SimpleFIN: positive = money in; a card balance you owe is negative.
+snapshot --statement-close: the amount is an unlinked card's statement for that close, not its
+balance (see manual_statement.py).
 """
 import argparse
 import json
@@ -20,7 +22,9 @@ import sys
 from datetime import date
 from decimal import InvalidOperation
 
+import config
 import manual_model as mm
+import manual_statement
 # Storage lives in manual_store.py; re-exported so callers can keep using manual.*
 from manual_store import DEFS_PATH, FIELDS, LOG_PATH, append, load_defs, read_log  # noqa: F401
 
@@ -114,7 +118,14 @@ def run(a, defs, log):
     if len(a.args) != 3 or a.args[0] not in defs:
         raise UsageError(f"usage: manual.py {a.command} <account> <date> <amount>; accounts: {', '.join(defs) or 'none'}")
     acct, on, amount = defs[a.args[0]], mm.day(a.args[1]), mm.money(a.args[2])
-    if a.command == "trueup":
+    close = getattr(a, "statement_close", None)
+    if close and a.command != "snapshot":
+        raise UsageError("--statement-close only goes with snapshot")
+    if close:
+        entry = (config.load().get("cycles") or {}).get(acct["id"])
+        row = manual_statement.statement_row(acct, entry, mm.day(close), on, amount, a.note, a.source, date.today())
+        res, text = dict(row), f"statement {acct['id']} closed {row['date']} {amount}"
+    elif a.command == "trueup":
         row, res = trueup(acct, log, on, amount, a.posted, a.none_posted, a.all_posted, a.source, a.note)
         text = "First true-up: this becomes the anchor." if res["first_trueup"] else \
             f"Projected {res['projected']}; actual {res['actual']}; drift {res['drift']} (deposits not yet posted excluded)."
@@ -135,6 +146,7 @@ def main(argv=None) -> int:
     ap.add_argument("--posted", action="append", type=mm.day, help="trueup: a deposit date already in the balance")
     ap.add_argument("--none-posted", action="store_true")
     ap.add_argument("--all-posted", action="store_true")
+    ap.add_argument("--statement-close", help="snapshot: the amount is the statement for this close date")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--source", default="manual", help='who is writing, e.g. "claude-chat"')

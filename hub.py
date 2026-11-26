@@ -19,6 +19,7 @@ from decimal import Decimal
 import autopay
 import config
 import cycles
+import manual_statement
 import manual
 import manual_model as mm
 import registry
@@ -108,7 +109,7 @@ def all_accounts(con, cfg, defs, log, today) -> list:
     for acct in defs.values():
         s = manual.summarize(acct, log, today)
         accounts.append(dict(s, kind=acct.get("kind", ""), status="active", in_totals=s.get("balance") is not None))
-    add_cycles(con, accounts, cfg.get("cycles") or {}, today)
+    add_cycles(con, accounts, cfg.get("cycles") or {}, today, log)
     return accounts
 
 
@@ -123,8 +124,9 @@ def summary(con, cfg, defs, log, items, today) -> dict:
             "accounts": accounts, "watch": watch_status(con, items, today) if con else []}
 
 
-def add_cycles(con, accounts, entries, today):
-    """Cards with a [cycles] entry get a `cycle` block; synced ones also get a statement balance.
+def add_cycles(con, accounts, entries, today, log=()):
+    """Cards with a [cycles] entry get a `cycle` block; synced ones also get a statement balance,
+    unlinked ones one entered by hand (manual_statement.py).
     A bad entry becomes {"error": ...} on that card only, so one typo can't take down the summary."""
     for a in accounts:
         if a["id"] not in entries:
@@ -139,6 +141,8 @@ def add_cycles(con, accounts, entries, today):
             a["cycle"] = cycles.describe(c, today, con, a["id"], cents)
         else:
             a["cycle"] = cycles.describe(c, today)
+            if a["type"] != "synced":
+                manual_statement.apply(a["cycle"], log, a["id"])
 
 
 def cycle_line(c) -> str:

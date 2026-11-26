@@ -103,8 +103,8 @@ def manual_trueup(account, day, amount, posted=None, none_posted=False, all_post
                 all_posted=all_posted, note=note, dry_run=dry_run)
 
 
-def manual_snapshot(account, day, amount, note="", dry_run=True) -> dict:
-    return _run("snapshot", [account, day, amount], note=note, dry_run=dry_run)
+def manual_snapshot(account, day, amount, note="", dry_run=True, statement_close=None) -> dict:
+    return _run("snapshot", [account, day, amount], note=note, dry_run=dry_run, statement_close=statement_close)
 
 
 def manual_event(account, day, amount, note="", dry_run=True) -> dict:
@@ -118,12 +118,14 @@ def _day(text):
         raise ToolError(f"not a date (use YYYY-MM-DD): {text!r}") from None
 
 
-def _run(command, args=(), date=None, posted=None, none_posted=False, all_posted=False, note="", dry_run=True):
+def _run(command, args=(), date=None, posted=None, none_posted=False, all_posted=False, note="", dry_run=True,
+         statement_close=None):
     """Call manual.py exactly as its command line would, with source forced to claude-chat."""
     a = argparse.Namespace(command=command, args=[str(x) for x in args], date=str(_day(date)) if date else None,
                            posted=[_day(p) for p in posted] if posted else None, none_posted=bool(none_posted),
                            all_posted=bool(all_posted), dry_run=bool(dry_run), json=True,
-                           source=SOURCE, note=str(note or ""))
+                           source=SOURCE, note=str(note or ""),
+                           statement_close=str(_day(statement_close)) if statement_close else None)
     try:
         _, result, _ = manual.run(a, manual.load_defs(), manual.read_log())
     except (manual.UsageError, ValueError) as e:

@@ -150,6 +150,7 @@ To true up: read the real balance, then run `python manual.py trueup <account> <
 Every `manual.py` command runs without prompts, so Claude can drive it:
 
 - `--json` prints results as JSON; `--dry-run` previews a true-up, snapshot or event (with the drift) and writes nothing.
+- `snapshot <card> <date> <amount> --statement-close D` records an unlinked card's statement for the close on D (one of its close dates, not in the future). It fills the card's `cycle` statement and its autopay watch amount, and never changes its balance.
 - `--source claude-chat` records who wrote a row (default `manual`).
 - Claude reads balances through `python hub.py summary --json` and writes only through `manual.py`; it never edits the config, toml, csv or raw files directly.
 

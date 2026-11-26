@@ -108,9 +108,14 @@ def manual_trueup(account: str, date: str, amount: str, posted: list[str] | None
 
 
 @mcp.tool()
-def manual_snapshot(account: str, date: str, amount: str, note: str = "", dry_run: bool = True) -> dict:
-    """Record a snapshot balance (for example a card balance; owed = negative). dry_run defaults to true."""
-    return tools.manual_snapshot(account, date, amount, note, dry_run)
+def manual_snapshot(account: str, date: str, amount: str, note: str = "", dry_run: bool = True,
+                    statement_close: str | None = None) -> dict:
+    """Record a snapshot balance (for example a card balance; owed = negative). dry_run defaults to true.
+    statement_close (YYYY-MM-DD, an unlinked card with a statement cycle): the amount is the
+    STATEMENT balance for that close, not today's balance. It is saved as a statement (it never
+    changes the balance) and gives the card's cycle and autopay watch item an amount. The close
+    must be one of the card's close dates, not in the future; date is the day the statement was read."""
+    return tools.manual_snapshot(account, date, amount, note, dry_run, statement_close)
 
 
 @mcp.tool()
