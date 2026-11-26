@@ -40,16 +40,37 @@ class DatesTest(unittest.TestCase):
 
     def test_saturday_due_paid_friday(self):
         sat = date(2026, 11, 28)
-        self.assertEqual(cycles.pay_date(sat, True), date(2026, 11, 27))
-        self.assertEqual(cycles.pay_date(sat, False), sat)
-        self.assertEqual(cycles.pay_date(date(2026, 12, 1), True), date(2026, 12, 1))
+        friday = cycles.validate({"k": {"close_day": 1, "due_day": 2, "saturday_paid_friday": True}})["k"]
+        same = cycles.validate({"k": {"close_day": 1, "due_day": 2, "saturday_paid_friday": False}})["k"]
+        self.assertEqual(cycles.pay_date(sat, friday), (date(2026, 11, 27), None))
+        self.assertEqual(cycles.pay_date(sat, same), (sat, None))
+        self.assertEqual(cycles.pay_date(date(2026, 12, 1), friday), (date(2026, 12, 1), None))
+
+    def test_weekend_rules_per_day(self):
+        sat, sun = date(2026, 11, 28), date(2026, 11, 29)
+        self.assertEqual(cycles.pay_date(sat, {"saturday_pay": "monday"})[0], date(2026, 11, 30))
+        self.assertEqual(cycles.pay_date(sun, {"sunday_pay": "friday"})[0], date(2026, 11, 27))
+        self.assertEqual(cycles.pay_date(sun, {"sunday_pay": "monday"})[0], date(2026, 11, 30))
+        self.assertEqual(cycles.pay_date(sun, {"sunday_pay": "same"}), (sun, None))
+
+    def test_weekend_due_without_a_rule_is_flagged_not_guessed(self):
+        sun = date(2026, 11, 29)
+        day, note = cycles.pay_date(sun, {"saturday_pay": "friday"})
+        self.assertEqual(day, sun)
+        self.assertIn("sunday_pay", note)
+        c = cycles.validate({"k": {"close_day": 12, "due_day": 5}})["k"]  # 2026-12-05 is a Saturday
+        d = cycles.describe(c, date(2026, 11, 25))
+        self.assertEqual(d["statement_pay_date"], "2026-12-05")
+        self.assertIn("saturday_pay", d["statement_pay_note"])
+        self.assertIsNone(d["next_pay_note"])  # 2027-01-05 is a Tuesday
 
     def test_close_day_itself_counts_as_closed(self):
         self.assertEqual(cycles.last_close(12, date(2026, 11, 12)), date(2026, 11, 12))
         self.assertEqual(cycles.next_close(12, date(2026, 11, 12)), date(2026, 12, 12))
 
     def test_bad_settings_are_refused(self):
-        for bad in ({"close_day": 0, "due_day": 5}, {"close_day": 12, "due_day": "end"}, {"due_day": 5}):
+        for bad in ({"close_day": 0, "due_day": 5}, {"close_day": 12, "due_day": "end"}, {"due_day": 5},
+                    {"close_day": 12, "due_day": 5, "sunday_pay": "tuesday"}):
             with self.assertRaises(ValueError):
                 cycles.validate({"k": bad})
 
@@ -86,6 +107,7 @@ class StatementTest(unittest.TestCase):
         # balance -130 minus (-70 + 30) posted after Nov 12 = -90 at the close
         self.assertEqual((c["statement_balance"], c["since_close"], c["payments_since_close"], c["statement_remaining"]),
                          ("-90.00", "-40.00", "30.00", "-60.00"))
+        self.assertEqual(c["charges_since_close"], "-70.00")  # debits only: the -70 charge, not the payment
         self.assertTrue(c["close_confirmed"])
         self.assertEqual(c["statement_due"], "2026-12-05")
 

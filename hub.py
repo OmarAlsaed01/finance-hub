@@ -138,9 +138,11 @@ def cycle_line(c) -> str:
         return f"    cycle: {c['error']}"
     # Unlinked cards have dates only; don't print "statement None".
     stmt = "" if c["statement_balance"] is None else f"statement {c['statement_balance']}, "
-    since = "" if c["since_close"] is None else f", since close {c['since_close']}"
+    since = "" if c["since_close"] is None else f", since close {c['since_close']} (charges {c['charges_since_close']})"
+    flags = [] if c["close_confirmed"] else ["close day unconfirmed"]
+    flags += [n for n in (c.get("statement_pay_note"), c.get("next_pay_note")) if n]
     return (f"    {stmt}closed {c['last_close']}, due {c['statement_due']}, pay {c['statement_pay_date']}{since}, "
-            f"next close {c['next_close']}" + ("" if c["close_confirmed"] else "  [close day unconfirmed]"))
+            f"next close {c['next_close']}" + "".join(f"  [{f}]" for f in flags))
 
 
 def as_text(s) -> str:

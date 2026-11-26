@@ -48,12 +48,15 @@ def summary(date: str | None = None) -> dict:
     for accounts with an unvested part (e.g. a 401k match); net_worth uses the full balance.
     Every account has the same keys.
     cycle (cards with a statement cycle in config): last_close, statement_due and
-    statement_pay_date (the day autopay actually pulls; with saturday_paid_friday set, a
-    Saturday due date is paid the Friday before), next_close, next_due, next_pay_date. For synced cards also
+    statement_pay_date (the day autopay actually pulls, after the card's saturday_pay /
+    sunday_pay rule), next_close, next_due, next_pay_date. statement_pay_note / next_pay_note
+    are set when a due date falls on a weekend with no rule: say the pull day is unconfirmed.
+    For synced cards also
     statement_balance (balance on the last close, rebuilt as balance minus transactions
     posted after it), since_close (net change since the close), payments_since_close (every
-    credit since the close: payments, and also refunds) and
-    statement_remaining (statement still unpaid; 0.00 once paid). close_confirmed=false means
+    credit since the close: payments, and also refunds), charges_since_close (debits only: what
+    was charged since the close) and statement_remaining (statement still unpaid; 0.00 once
+    paid; a refund counts as a payment, so after one it can understate what is still owed). close_confirmed=false means
     the close day is inferred, so say so. Unlinked (manual) cards get dates only. A bad
     [cycles] entry gives that card cycle = {"error": ...} instead of failing the summary."""
     return tools.summary(date)

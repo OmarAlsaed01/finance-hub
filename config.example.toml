@@ -35,7 +35,8 @@ label = "unvested RSU (not in totals)"
 close_day = 12
 due_day = 5
 close_confirmed = true          # false = inferred; summary flags it
-saturday_paid_friday = false    # true if the issuer pays a Saturday due date the Friday before
+saturday_pay = "friday"         # Saturday due date: autopay pulls "friday", "monday" or "same"
+sunday_pay = "monday"           # Sunday due date, same choices. Unset = flagged, not guessed
 
 [cycles."card"]
 close_day = "last"

@@ -8,7 +8,12 @@ code change:
   close_day = 12              # 1-31 or "last" (a short month uses its last day)
   due_day = 5                 # 1-31 or "last"; the due date is the first one after the close
   close_confirmed = true      # false = inferred; summary says so instead of guessing
-  saturday_paid_friday = true # issuer pays a Saturday due date the Friday before
+  saturday_pay = "friday"     # when autopay pulls for a Saturday due date: "friday",
+  sunday_pay = "monday"       # "monday" or "same" (the weekend day itself)
+
+A weekend due date with no rule set is not guessed: the pay date stays the due date and
+statement_pay_note / next_pay_note say the rule is missing. The older
+saturday_paid_friday = true / false still works (= saturday_pay "friday" / "same").
 
 Statement balance (synced cards only) = balance - every POSTED transaction dated after the
 last close. Pending rows are left out: they are not in the balance either. This needs the
@@ -52,8 +57,33 @@ def due_after(setting, close) -> date:
     return next_close(setting, close)
 
 
-def pay_date(due, saturday_paid_friday) -> date:
-    return due - timedelta(days=1) if saturday_paid_friday and due.weekday() == 5 else due
+WEEKEND = {5: "saturday_pay", 6: "sunday_pay"}
+SHIFT = {"friday": {5: -1, 6: -2}, "monday": {5: 2, 6: 1}, "same": {5: 0, 6: 0}}
+
+
+def pay_date(due, rules) -> tuple:
+    """(date autopay pulls, note or None). rules = {"saturday_pay": ..., "sunday_pay": ...};
+    a missing rule for the weekday the due date falls on gives the due date plus a note."""
+    field = WEEKEND.get(due.weekday())
+    if field is None:
+        return due, None
+    rule = rules.get(field)
+    if rule is None:
+        day = "Saturday" if field == "saturday_pay" else "Sunday"
+        return due, f"due on a {day} and no {field} rule is set: the pull may be a day off"
+    return due + timedelta(days=SHIFT[rule][due.weekday()]), None
+
+
+def _weekend_rules(key, c) -> dict:
+    rules = {}
+    if "saturday_paid_friday" in c:  # older setting, kept so existing configs still work
+        rules["saturday_pay"] = "friday" if c["saturday_paid_friday"] else "same"
+    for field in WEEKEND.values():
+        if field in c:
+            if c[field] not in SHIFT:
+                raise ValueError(f"config.toml: cycles.{key}.{field} must be friday, monday or same")
+            rules[field] = c[field]
+    return rules
 
 
 def validate(cycles) -> dict:
@@ -66,7 +96,7 @@ def validate(cycles) -> dict:
                 raise ValueError(f"config.toml: cycles.{key}.{field} must be 1-31 or \"last\"")
         out[key] = {"close_day": c["close_day"], "due_day": c["due_day"],
                     "close_confirmed": bool(c.get("close_confirmed", False)),
-                    "saturday_paid_friday": bool(c.get("saturday_paid_friday", False))}
+                    **_weekend_rules(key, c)}
     return out
 
 
@@ -75,17 +105,19 @@ def _money(cents):
 
 
 def statement(con, account_key, balance_cents, close):
-    """(statement_cents, since_close_cents, payments_cents) or None if history is too short.
-    payments_cents is every credit after the close: payments, but refunds too."""
+    """(statement_cents, since_close_cents, payments_cents, charges_cents) or None if history is
+    too short. payments_cents is every credit after the close (payments, but refunds too);
+    charges_cents every debit (new purchases and fees, negative)."""
     first = con.execute("SELECT MIN(posted_date) FROM transactions WHERE account_key = ? AND pending = 0",
                         (account_key,)).fetchone()[0]
     if first is None or first > close.isoformat():
         return None
-    since, paid = con.execute(
-        "SELECT COALESCE(SUM(amount_cents), 0), COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0) "
+    since, paid, charged = con.execute(
+        "SELECT COALESCE(SUM(amount_cents), 0), COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0), "
+        "COALESCE(SUM(CASE WHEN amount_cents < 0 THEN amount_cents END), 0) "
         "FROM transactions WHERE account_key = ? AND pending = 0 AND posted_date > ?",
         (account_key, close.isoformat())).fetchone()
-    return balance_cents - since, since, paid
+    return balance_cents - since, since, paid, charged
 
 
 def describe(c, today, con=None, account_key=None, balance_cents=None) -> dict:
@@ -94,21 +126,25 @@ def describe(c, today, con=None, account_key=None, balance_cents=None) -> dict:
     due = due_after(c["due_day"], close)
     nclose = next_close(c["close_day"], today)
     ndue = due_after(c["due_day"], nclose)
+    pay, pay_note = pay_date(due, c)
+    npay, npay_note = pay_date(ndue, c)
     out = {"close_day": c["close_day"], "due_day": c["due_day"], "close_confirmed": c["close_confirmed"],
            "last_close": str(close), "statement_due": str(due),
-           "statement_pay_date": str(pay_date(due, c["saturday_paid_friday"])),
+           "statement_pay_date": str(pay), "statement_pay_note": pay_note,
            "next_close": str(nclose), "next_due": str(ndue),
-           "next_pay_date": str(pay_date(ndue, c["saturday_paid_friday"])),
+           "next_pay_date": str(npay), "next_pay_note": npay_note,
            "statement_balance": None, "since_close": None, "payments_since_close": None,
-           "statement_remaining": None,
+           "charges_since_close": None, "statement_remaining": None,
            "statement_source": "not synced: enter it by hand" if con is None else "history too short"}
     if con is not None and balance_cents is not None:
         s = statement(con, account_key, balance_cents, close)
         if s:
-            stmt, since, paid = s
-            # A statement owed is negative; payments after the close count against it.
+            stmt, since, paid, charged = s
+            # A statement owed is negative; credits after the close count against it. A refund
+            # counts too, so after one, statement_remaining can understate what is still owed.
             remaining = min(stmt + paid, 0) if stmt < 0 else 0
             out.update(statement_balance=_money(stmt), since_close=_money(since),
-                       payments_since_close=_money(paid), statement_remaining=_money(remaining),
+                       payments_since_close=_money(paid), charges_since_close=_money(charged),
+                       statement_remaining=_money(remaining),
                        statement_source="balance minus transactions posted after last_close")
     return out
