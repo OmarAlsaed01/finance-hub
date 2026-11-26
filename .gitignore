@@ -13,6 +13,8 @@ __pycache__/
 manual.toml
 manual_log.csv
 watch.toml
+# Watch items added or dismissed through watchlist.py (real dates, amounts, notes)
+watch_log.csv
 # Connector copy: real Access config and logs stay local
 remote/proxy-config.json
 remote/logs/

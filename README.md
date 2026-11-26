@@ -95,6 +95,8 @@ powershell -ExecutionPolicy Bypass -File .\install_tasks.ps1
 | `python manual.py snapshot <acct> <date> <amount>` | Record a snapshot (for example a card balance) |
 | `python manual.py event <acct> <date> <amount> [note]` | A one-off flow (top-up, transfer, Daily Cash) |
 | `python manual.py check` | Checks the `expect` lines in `manual.toml` |
+| `python watchlist.py add <date> <account> --note TEXT [--amount A] [--expires D]` | Add a watch item (amount signed: positive = money in) to `watch_log.csv` |
+| `python watchlist.py dismiss <id> --reason TEXT` | Drop a watch item by its id from the summary (`w-`, `t-` or `c-`) |
 | `python hub.py summary [--json]` | Read-only: every balance with its as-of date and source (synced, estimated, snapshot), a totals block (net worth, cash, cards owed, invested, pending out), vested balances where set, plus the watch list |
 
 ## Files
@@ -118,12 +120,14 @@ powershell -ExecutionPolicy Bypass -File .\install_tasks.ps1
 | `registry.py` | Per-account `kind` and `status` (active, dormant, excluded) from `config.toml`. |
 | `manual_model.py` | Math for accounts SimpleFIN can't see: schedules, true-ups, daily-compounded interest, drift. Pure `Decimal`. |
 | `manual.py` | Command line for those accounts. Reads `manual.toml`, appends to `manual_log.csv` (both git-ignored). |
-| `watch.py` | Expected transactions from `watch.toml` (git-ignored): seen, pending, not yet seen, missed. |
+| `watch.py` | Expected transactions from `watch.toml` (git-ignored, your hand file): seen, pending, not yet seen, missed. |
+| `watch_store.py` | `watch_log.csv` (git-ignored, append-only): watch items added and dismissed by `watchlist.py`, and the stable ids every watch item carries. |
+| `watchlist.py` | Command line for `watch_add` / `watch_dismiss`: the only writer of `watch_log.csv`. Code never writes `watch.toml`. |
 | `health.py` | `logs/health.md` after every pull: accounts, duplicates, appeared/disappeared, errors, unlinked accounts, watch list. |
 | `manual_store.py` | Reads `manual.toml` and `manual_log.csv`; appends log rows. |
 | `hub.py` | `summary`: the one read-only view Claude reads to answer questions. |
-| `tools.py` | The connector's eight tools as plain Python (testable without the MCP package). |
-| `autopay.py` | Watch items for card autopays, built on the fly from each card's cycle and `pay_from`; a hand-written `watch.toml` item on the same date and account wins. |
+| `tools.py`, `tools_write.py` | The connector's ten tools as plain Python (testable without the MCP package); the writes are in `tools_write.py`. |
+| `autopay.py` | Watch items for card autopays, built on the fly from each card's cycle and `pay_from`; a hand-written `watch.toml` or `watch_log.csv` item on the same date and account wins. |
 | `cycles.py` | Card statement cycles from `[cycles]` in `config.toml`: last/next close, due and pay dates; statement balance = balance minus transactions posted after the close. |
 | `transactions.py` | Read-only `transactions` tool: one account, a date range, descriptions re-cleaned, cut to 64 characters and labeled untrusted. |
 | `cashflow.py` | Read-only `cashflow` tool: money in and out of checking per week or month. |
@@ -152,7 +156,11 @@ Every `manual.py` command runs without prompts, so Claude can drive it:
 - `--json` prints results as JSON; `--dry-run` previews a true-up, snapshot or event (with the drift) and writes nothing.
 - `snapshot <card> <date> <amount> --statement-close D` records an unlinked card's statement for the close on D (one of its close dates, not in the future). It fills the card's `cycle` statement and its autopay watch amount, and never changes its balance.
 - `--source claude-chat` records who wrote a row (default `manual`).
-- Claude reads balances through `python hub.py summary --json` and writes only through `manual.py`; it never edits the config, toml, csv or raw files directly.
+- Claude reads balances through `python hub.py summary --json` and writes only through `manual.py` and `watchlist.py`; it never edits the config, toml, csv or raw files directly.
+
+## Watch list writes
+
+`watch.toml` stays the hand-written file. Items added from the chat go to `watch_log.csv` through `watchlist.py` (tools `watch_add`, `watch_dismiss`), append-only: a change is a dismiss plus a new add. The summary's watch list merges `watch.toml`, open `watch_log.csv` adds and card autopays, minus dismissed ids. Ids: `w-<n>` for log items, `t-<8 hex>` for `watch.toml` items, `c-<8 hex>` for an autopay item (that one statement; the next one comes back by itself). An add with the same account, date and amount as an open item is refused with `duplicate_of`; at most 50 log items are open at once. Notes and reasons are cleaned and at most 60 characters.
 
 ## 🔌 Connector (part 1b)
 
@@ -170,6 +178,7 @@ claude.ai ──► Cloudflare Access (your login only) ──► tunnel ──�
 | `summary` | Every balance with as-of date and source, plus the watch list. Read-only. |
 | `manual_show`, `manual_check` | Estimates and the expect checks. Read-only. |
 | `manual_trueup`, `manual_snapshot`, `manual_event` | Writes through `manual.py`. `dry_run` defaults to true; `source` is always `claude-chat`. |
+| `watch_add`, `watch_dismiss` | Writes through `watchlist.py` to `watch_log.csv`, by the same rules. |
 
 Only `transactions` returns descriptions, labeled `description_untrusted` (cleaned, 64 characters); no tool returns raw files, and no write tool takes description text. Run it locally with `uv run --script mcp_server.py`; the boot tasks come from `remote/install-tasks.ps1` (elevated PowerShell) once `remote/proxy-config.json` holds the finance Access app's details.
 

@@ -79,7 +79,7 @@ class AutopayTest(unittest.TestCase):
     def test_hand_written_item_on_the_same_date_and_account_wins(self):
         hand = {"date": date(2026, 12, 5), "account": "fake checking", "amount": "61.00", "note": "typed in"}
         items = self.items(manual_items=[hand])
-        self.assertIn(hand, items)
+        self.assertIn("typed in", [i["note"] for i in items])
         self.assertFalse([i for i in items if i.get("source") == "cycle" and i["date"] == "2026-12-05"])
 
     def test_hand_written_item_a_day_apart_does_not_hide_another_card(self):

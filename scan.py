@@ -77,9 +77,10 @@ def manual_names():
 
 def manual_amounts():
     """Real balances from the git-ignored manual files: true-up, snapshot and event amounts,
-    and `expect` balances. Signs are dropped so '-12.34' and '12.34' both match."""
-    import manual  # local import: the scanner should still run if this file is missing
-    found = {r["amount"].lstrip("-") for r in manual.read_log() if r.get("amount")}
+    `expect` balances and watch_log.csv amounts. Signs are dropped so '-12.34' and '12.34' both match."""
+    import manual  # local imports: the scanner should still run if these files are missing
+    import watch_store
+    found = {r["amount"].lstrip("-") for r in manual.read_log() + watch_store.read_log() if r.get("amount")}
     for acct in manual.load_defs().values():
         found |= {str(e["balance"]).lstrip("-") for e in acct.get("expect", [])}
     # Real vested shares (e.g. a 401k's) from config.toml are just as personal as balances.

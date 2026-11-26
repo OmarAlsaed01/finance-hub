@@ -10,6 +10,7 @@ import config
 import raw_store
 import rebuild
 import tools
+import tools_write
 import transactions
 import windows
 from tests.fixtures import acct, response, txn
@@ -76,7 +77,8 @@ class TransactionsTest(unittest.TestCase):
     def test_no_write_tool_takes_text_from_transactions(self):
         # Writes only take an account id, a date, an amount and Omar's note; none has a
         # description parameter, and transactions.py imports nothing that writes.
-        for fn in (tools.manual_trueup, tools.manual_snapshot, tools.manual_event):
+        for fn in (tools_write.manual_trueup, tools_write.manual_snapshot, tools_write.manual_event,
+                   tools_write.watch_add, tools_write.watch_dismiss):
             self.assertFalse({"description", "description_untrusted"} & set(inspect.signature(fn).parameters))
         src = inspect.getsource(transactions)
         for word in ("manual", "append", "INSERT", "UPDATE", "DELETE"):

@@ -17,6 +17,7 @@ import manual_model as mm
 import manual_statement as ms
 import manual_store
 import tools
+import tools_write
 
 CARD = {"id": "card", "name": "Example Card", "type": "snapshot", "kind": "card"}
 CYCLES = {"card": {"close_day": "last", "due_day": 25, "pay_from": "Fake Checking", "close_confirmed": True}}
@@ -165,15 +166,15 @@ class Entry(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_tool_is_dry_run_by_default_and_tags_the_source(self):
-        res = tools.manual_snapshot("card", "2026-11-02", "-80.00", statement_close="2026-10-31")
+        res = tools_write.manual_snapshot("card", "2026-11-02", "-80.00", statement_close="2026-10-31")
         self.assertEqual((res["type"], res["saved"]), ("statement", False))
         self.assertEqual(manual.read_log(), [])
-        tools.manual_snapshot("card", "2026-11-02", "-80.00", statement_close="2026-10-31", dry_run=False)
+        tools_write.manual_snapshot("card", "2026-11-02", "-80.00", statement_close="2026-10-31", dry_run=False)
         self.assertEqual(manual.read_log()[0]["source"], "claude-chat")
 
     def test_tool_bad_close_is_a_tool_error(self):
         with self.assertRaises(tools.ToolError):
-            tools.manual_snapshot("card", "2026-11-02", "-80.00", statement_close="2026-10-30")
+            tools_write.manual_snapshot("card", "2026-11-02", "-80.00", statement_close="2026-10-30")
 
 
 if __name__ == "__main__":

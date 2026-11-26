@@ -9,6 +9,7 @@ import config
 import manual
 import manual_store
 import tools
+import tools_write
 
 EXAMPLE = config.ROOT / "manual.example.toml"
 
@@ -32,31 +33,31 @@ class ToolsTest(unittest.TestCase):
 
     def test_dry_run_is_the_default(self):
         before = self.log.read_text()
-        res = tools.manual_event("hsa", "2026-12-02", "5.00", note="top-up")
+        res = tools_write.manual_event("hsa", "2026-12-02", "5.00", note="top-up")
         self.assertFalse(res["saved"])
         self.assertEqual(self.log.read_text(), before)
 
     def test_real_write_is_tagged_claude_chat(self):
-        tools.manual_event("hsa", "2026-12-02", "5.00", dry_run=False)
+        tools_write.manual_event("hsa", "2026-12-02", "5.00", dry_run=False)
         self.assertEqual(manual.read_log()[-1]["source"], "claude-chat")
 
     def test_source_is_not_a_tool_input(self):
-        for fn in (tools.manual_trueup, tools.manual_snapshot, tools.manual_event):
+        for fn in (tools_write.manual_trueup, tools_write.manual_snapshot, tools_write.manual_event):
             self.assertNotIn("source", inspect.signature(fn).parameters)
 
     def test_trueup_needs_the_deposit_answer(self):
-        q = tools.manual_trueup("hsa", "2026-12-01", "600.02")
+        q = tools_write.manual_trueup("hsa", "2026-12-01", "600.02")
         self.assertEqual((q["needs_answer"], q["saved"]), (True, False))
         self.assertEqual(q["deposits"], [{"date": "2026-11-27", "amount": "100.00"}])
         self.assertIn('posted=["YYYY-MM-DD"', q["how_to_answer"])
         self.assertNotIn("--posted", q["how_to_answer"])
-        res = tools.manual_trueup("hsa", "2026-12-01", "600.02", posted=["2026-11-27"])
+        res = tools_write.manual_trueup("hsa", "2026-12-01", "600.02", posted=["2026-11-27"])
         self.assertEqual((res["drift"], res["saved"]), ("0.00", False))
 
     def test_bad_inputs_are_clear_errors(self):
         for call in (lambda: tools.manual_show("12/01/2026"),
-                     lambda: tools.manual_event("hsa", "2026-12-02", "lots"),
-                     lambda: tools.manual_event("nope", "2026-12-02", "1.00")):
+                     lambda: tools_write.manual_event("hsa", "2026-12-02", "lots"),
+                     lambda: tools_write.manual_event("nope", "2026-12-02", "1.00")):
             with self.assertRaises(tools.ToolError):
                 call()
 

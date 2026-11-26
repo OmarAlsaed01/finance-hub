@@ -13,12 +13,14 @@ shows as a reminder. An unlinked card's amount is its statement_remaining (manua
 
 A hand-written watch.toml item for the same account on the same date wins, so an amount
 typed in by hand is never doubled or overridden. Same date only: two cards paid from one
-account a day apart must both stay on the list.
+account a day apart must both stay on the list. watch_log.csv adds (watch_store.py) count as
+hand-written too. A dismissed item is dropped before that check, so it covers nothing.
 """
 from datetime import timedelta
 from decimal import Decimal
 
 import manual_model as mm
+import watch_store
 from watch import WINDOW_DAYS
 
 
@@ -29,6 +31,14 @@ def _early_credits(con, account_key, close, pay) -> int:
         (account_key, close, str(mm.day(pay) - timedelta(days=WINDOW_DAYS)))).fetchone()[0]
 
 
+def _key(accounts, text):
+    """pay_from as an account id, if it names exactly one account (watch_log.csv items store ids)."""
+    t = str(text).strip().lower()
+    hits = [a["id"] for a in accounts if a["id"].lower() == t] or \
+        [a["id"] for a in accounts if t and t in str(a.get("name", "")).lower()]
+    return hits[0] if len(hits) == 1 else None
+
+
 def generated(con, accounts, entries) -> list:
     """Watch items for cards whose cycle is set and whose [cycles] entry names pay_from."""
     out = []
@@ -36,7 +46,8 @@ def generated(con, accounts, entries) -> list:
         c, pay_from = a.get("cycle"), (entries.get(a["id"]) or {}).get("pay_from")
         if not c or "error" in c or not pay_from:
             continue
-        item = {"date": c["statement_pay_date"], "account": str(pay_from), "source": "cycle",
+        item = {"id": watch_store.cycle_id(a["id"], c["last_close"]), "account_key": _key(accounts, pay_from),
+                "date": c["statement_pay_date"], "account": str(pay_from), "source": "cycle",
                 "note": f"autopay for {a['name']}, statement closed {c['last_close']}"}
         if c.get("statement_source") == "entered by hand":
             # Unlinked card: payments are manual events, already in statement_remaining.
@@ -54,15 +65,25 @@ def generated(con, accounts, entries) -> list:
     return out
 
 
-def watch_items(con, cfg, defs, log, items, today) -> list:
-    """watch.toml items plus autopay items, for callers outside hub.summary (health.py)."""
+def watch_items(con, cfg, defs, log, items, today, rows=()) -> list:
+    """Every open watch item, for callers outside hub.summary (health.py)."""
     import hub  # local: hub imports this module
-    return merge(items, generated(con, hub.all_accounts(con, cfg, defs, log, today), cfg.get("cycles") or {}))
+    return combine(items, generated(con, hub.all_accounts(con, cfg, defs, log, today), cfg.get("cycles") or {}), rows)
+
+
+def combine(toml_items, auto_items, rows=()) -> list:
+    """watch.toml items + watch_log.csv adds + autopay items, each with its id, minus dismissed ones."""
+    gone = watch_store.dismissed(rows)
+    hand = [dict(it, id=watch_store.toml_id(it)) for it in toml_items] + watch_store.log_items(rows)
+    return merge([m for m in hand if m["id"] not in gone], [g for g in auto_items if g.get("id") not in gone])
 
 
 def merge(manual_items, auto_items) -> list:
     """watch.toml items plus generated ones, minus generated ones a hand-written item covers."""
+    def same_account(m, g):
+        a = str(m.get("account", "")).strip().lower()
+        return a == g["account"].strip().lower() or (g.get("account_key") is not None and a == g["account_key"].lower())
+
     def covered(g):
-        return any(str(m.get("account", "")).strip().lower() == g["account"].strip().lower()
-                   and mm.day(m["date"]) == mm.day(g["date"]) for m in manual_items)
+        return any(same_account(m, g) and mm.day(m["date"]) == mm.day(g["date"]) for m in manual_items)
     return list(manual_items) + [g for g in auto_items if not covered(g)]

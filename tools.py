@@ -3,9 +3,9 @@ be tested with unittest. mcp_server.py only wraps these functions.
 
 Rules (decided 2026-11-21):
 - Read-only: summary, manual_show, manual_check, transactions, cashflow.
-- Writes: manual_trueup, manual_snapshot, manual_event. dry_run defaults to True, so a
-  caller has to ask for a real write. Writes go only through manual.py, which appends to
-  manual_log.csv. `source` is always "claude-chat": it is not an input.
+- Writes live in tools_write.py: manual_trueup, manual_snapshot, manual_event (through
+  manual.py) and watch_add, watch_dismiss (through watchlist.py). dry_run defaults to True,
+  so a caller has to ask for a real write. `source` is always "claude-chat": not an input.
 - Only `transactions` returns descriptions, re-cleaned, cut to 64 characters and labeled
   description_untrusted. No write tool takes a description; no tool returns raw files or config.
 """
@@ -22,6 +22,7 @@ import manual_model as mm
 import registry
 import transactions as txn_mod
 import watch
+import watch_store
 
 SOURCE = "claude-chat"
 
@@ -35,7 +36,8 @@ def summary(day=None) -> dict:
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True) if config.DB_PATH.exists() else None
     try:
         return hub.summary(con, config.load(), manual.load_defs(), manual.read_log(),
-                           watch.load(config.ROOT / "watch.toml"), _day(day) or date.today())
+                           watch.load(config.ROOT / "watch.toml"), _day(day) or date.today(),
+                           watch_store.read_log())
     finally:
         if con:
             con.close()
@@ -84,31 +86,6 @@ def manual_show(day=None) -> list:
 def manual_check() -> dict:
     results = _run("check")
     return {"all_passed": all(r["ok"] for r in results), "results": results}
-
-
-def manual_trueup(account, day, amount, posted=None, none_posted=False, all_posted=False,
-                  note="", dry_run=True) -> dict:
-    # Over MCP, "which recent deposits are already in this balance?" is a normal question,
-    # not an error: return it as data, in this tool's own parameter names (decided 2026-11-21).
-    acct = manual.load_defs().get(account)
-    if acct and not (posted or none_posted or all_posted):
-        window = mm.in_flight_candidates(acct, _day(day))
-        if window:
-            return {"needs_answer": True, "account": account, "date": str(_day(day)),
-                    "deposits": [{"date": str(d), "amount": str(a)} for d, a in window],
-                    "how_to_answer": 'Call manual_trueup again with posted=["YYYY-MM-DD", ...] for the '
-                                     "deposits already in the balance, or none_posted=true, or all_posted=true.",
-                    "saved": False}
-    return _run("trueup", [account, day, amount], posted=posted, none_posted=none_posted,
-                all_posted=all_posted, note=note, dry_run=dry_run)
-
-
-def manual_snapshot(account, day, amount, note="", dry_run=True, statement_close=None) -> dict:
-    return _run("snapshot", [account, day, amount], note=note, dry_run=dry_run, statement_close=statement_close)
-
-
-def manual_event(account, day, amount, note="", dry_run=True) -> dict:
-    return _run("event", [account, day, amount], note=note, dry_run=dry_run)
 
 
 def _day(text):

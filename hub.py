@@ -6,7 +6,8 @@ Per account: balance, as-of date and where the number comes from:
   synced     from SimpleFIN (hub.sqlite, opened read-only)
   estimated  projected by manual.py from your last true-up
   snapshot   the last balance you entered (stale after 35 days)
-Plus the watch list. Excluded accounts are left out; dormant ones are listed with
+Plus the watch list (watch.toml, watch_log.csv and card autopays; each item has an `id`
+that watchlist.py dismiss takes). Excluded accounts are left out; dormant ones are listed with
 in_totals = false. Money is a string with two decimals; signs follow SimpleFIN.
 """
 import argparse
@@ -24,6 +25,7 @@ import manual
 import manual_model as mm
 import registry
 import watch
+import watch_store
 from health import when
 from parse_response import local_date
 
@@ -98,7 +100,7 @@ def watch_status(con, items, today):
         expires = mm.day(it["expires"]) if it.get("expires") else mm.day(it["date"]) + timedelta(days=watch.EXPIRY_DAYS)
         if st == "expired-seen" or (st == "missed" and today > expires + timedelta(days=7)):
             continue
-        out.append({"date": str(mm.day(it["date"])), "account": it.get("account", ""), "source": it.get("source", "watch.toml"),
+        out.append({"id": it.get("id"), "date": str(mm.day(it["date"])), "account": it.get("account", ""), "source": it.get("source", "watch.toml"),
                     "amount": it.get("amount") or None, "note": it.get("note", ""), "status": st, "detail": detail})
     return out
 
@@ -113,11 +115,12 @@ def all_accounts(con, cfg, defs, log, today) -> list:
     return accounts
 
 
-def summary(con, cfg, defs, log, items, today) -> dict:
+def summary(con, cfg, defs, log, items, today, watch_rows=()) -> dict:
+    """items: watch.toml items; watch_rows: watch_log.csv rows (adds and dismisses)."""
     last = con.execute("SELECT pull_id, http_status FROM pulls WHERE kind != 'followup' "
                        "ORDER BY pulled_at DESC LIMIT 1").fetchone() if con else None
     accounts = all_accounts(con, cfg, defs, log, today)
-    items = autopay.merge(items, autopay.generated(con, accounts, cfg.get("cycles") or {}))
+    items = autopay.combine(items, autopay.generated(con, accounts, cfg.get("cycles") or {}), watch_rows)
     accounts = [uniform(a) for a in accounts]
     return {"generated": str(today), "last_pull": when(last[0]) if last else None,
             "last_pull_status": last[1] if last else None, "totals": totals(accounts),
@@ -166,6 +169,7 @@ def as_text(s) -> str:
         if c := a.get("cycle"):
             lines.append(cycle_line(c))
     lines += ["", "Watch list:"] + [f"  {w['status']}: {w['date']} {w['account']} {w['amount'] or ''} {w['note']}"
+                                    f"  [{w['id']}]"
                                     for w in s["watch"]]
     return "\n".join(lines)
 
@@ -181,7 +185,7 @@ def main(argv=None) -> int:
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True) if config.DB_PATH.exists() else None
     try:
         s = summary(con, config.load(), manual.load_defs(), manual.read_log(),
-                    watch.load(config.ROOT / "watch.toml"), today)
+                    watch.load(config.ROOT / "watch.toml"), today, watch_store.read_log())
     finally:
         if con:
             con.close()

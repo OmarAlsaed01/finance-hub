@@ -13,6 +13,7 @@ import config
 import manual
 import registry
 import watch
+import watch_store
 from parse_response import KNOWN_NOTICES, local_date
 from report import possible_duplicates
 
@@ -143,11 +144,12 @@ def main() -> int:
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
     try:
         cfg, defs, log, today = config.load(), manual.load_defs(), manual.read_log(), date.today()
-        items = watch.load(config.ROOT / "watch.toml")
+        toml, rows = watch.load(config.ROOT / "watch.toml"), watch_store.read_log()
         try:  # autopay items are extra: a problem there must not cost the whole health report
-            items = autopay.watch_items(con, cfg, defs, log, items, today)
+            items = autopay.watch_items(con, cfg, defs, log, toml, today, rows)
         except Exception as err:  # noqa: BLE001
-            items = items + [{"date": today, "account": "", "note": f"autopay items failed: {type(err).__name__}"}]
+            items = autopay.combine(toml, [], rows) + [
+                {"date": today, "account": "", "note": f"autopay items failed: {type(err).__name__}"}]
         text, reported = build(con, cfg, today, items, reported, defs, log)
     finally:
         con.close()
