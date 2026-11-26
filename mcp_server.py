@@ -39,7 +39,8 @@ mcp = FastMCP("finance-hub", host=HOST, port=PORT, instructions=(
 def summary(date: str | None = None) -> dict:
     """Every account's balance with its as-of date and where it comes from: synced (SimpleFIN),
     estimated (projected from the last true-up) or snapshot. in_totals is false for dormant
-    accounts. Includes the watch list. Read-only. date: YYYY-MM-DD, default today.
+    accounts. Includes the watch list; items with source="cycle" are card autopays built from
+    the statement cycle (amount = statement minus early payments, matched in pay_from). Read-only. date: YYYY-MM-DD, default today.
     unposted_interest_mtd (savings): interest earned since the last monthly posting (from the
     1st, even if the true-up was later). It is NOT in balance or totals until it posts.
     totals: net_worth (all in_totals balances; cards are negative), cash, cards_owed, invested,

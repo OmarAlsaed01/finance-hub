@@ -123,6 +123,7 @@ powershell -ExecutionPolicy Bypass -File .\install_tasks.ps1
 | `manual_store.py` | Reads `manual.toml` and `manual_log.csv`; appends log rows. |
 | `hub.py` | `summary`: the one read-only view Claude reads to answer questions. |
 | `tools.py` | The connector's eight tools as plain Python (testable without the MCP package). |
+| `autopay.py` | Watch items for card autopays, built on the fly from each card's cycle and `pay_from`; a hand-written `watch.toml` item on the same date and account wins. |
 | `cycles.py` | Card statement cycles from `[cycles]` in `config.toml`: last/next close, due and pay dates; statement balance = balance minus transactions posted after the close. |
 | `transactions.py` | Read-only `transactions` tool: one account, a date range, descriptions re-cleaned, cut to 64 characters and labeled untrusted. |
 | `cashflow.py` | Read-only `cashflow` tool: money in and out of checking per week or month. |

@@ -96,6 +96,7 @@ def validate(cycles) -> dict:
                 raise ValueError(f"config.toml: cycles.{key}.{field} must be 1-31 or \"last\"")
         out[key] = {"close_day": c["close_day"], "due_day": c["due_day"],
                     "close_confirmed": bool(c.get("close_confirmed", False)),
+                    "pay_from": c.get("pay_from"),
                     **_weekend_rules(key, c)}
     return out
 

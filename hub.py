@@ -16,6 +16,7 @@ import sys
 from datetime import date, timedelta
 from decimal import Decimal
 
+import autopay
 import config
 import cycles
 import manual
@@ -96,19 +97,26 @@ def watch_status(con, items, today):
         expires = mm.day(it["expires"]) if it.get("expires") else mm.day(it["date"]) + timedelta(days=watch.EXPIRY_DAYS)
         if st == "expired-seen" or (st == "missed" and today > expires + timedelta(days=7)):
             continue
-        out.append({"date": str(mm.day(it["date"])), "account": it.get("account", ""),
+        out.append({"date": str(mm.day(it["date"])), "account": it.get("account", ""), "source": it.get("source", "watch.toml"),
                     "amount": it.get("amount") or None, "note": it.get("note", ""), "status": st, "detail": detail})
     return out
 
 
-def summary(con, cfg, defs, log, items, today) -> dict:
-    last = con.execute("SELECT pull_id, http_status FROM pulls WHERE kind != 'followup' "
-                       "ORDER BY pulled_at DESC LIMIT 1").fetchone() if con else None
+def all_accounts(con, cfg, defs, log, today) -> list:
+    """Synced and unlinked accounts, cards with their cycle block (before uniform())."""
     accounts = synced(con, registry.account_settings(cfg)) if con else []
     for acct in defs.values():
         s = manual.summarize(acct, log, today)
         accounts.append(dict(s, kind=acct.get("kind", ""), status="active", in_totals=s.get("balance") is not None))
     add_cycles(con, accounts, cfg.get("cycles") or {}, today)
+    return accounts
+
+
+def summary(con, cfg, defs, log, items, today) -> dict:
+    last = con.execute("SELECT pull_id, http_status FROM pulls WHERE kind != 'followup' "
+                       "ORDER BY pulled_at DESC LIMIT 1").fetchone() if con else None
+    accounts = all_accounts(con, cfg, defs, log, today)
+    items = autopay.merge(items, autopay.generated(con, accounts, cfg.get("cycles") or {}))
     accounts = [uniform(a) for a in accounts]
     return {"generated": str(today), "last_pull": when(last[0]) if last else None,
             "last_pull_status": last[1] if last else None, "totals": totals(accounts),

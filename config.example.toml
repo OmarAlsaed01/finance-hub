@@ -35,6 +35,7 @@ label = "unvested RSU (not in totals)"
 close_day = 12
 due_day = 5
 close_confirmed = true          # false = inferred; summary flags it
+pay_from = "CHECKING"           # autopay account (key or name part): adds an autopay watch item
 saturday_pay = "friday"         # Saturday due date: autopay pulls "friday", "monday" or "same"
 sunday_pay = "monday"           # Sunday due date, same choices. Unset = flagged, not guessed
 

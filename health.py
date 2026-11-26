@@ -8,6 +8,7 @@ import sys
 from datetime import date, timedelta
 from decimal import Decimal
 
+import autopay
 import config
 import manual
 import registry
@@ -141,9 +142,13 @@ def main() -> int:
     reported = set(json.loads(REPORTED.read_text())) if REPORTED.exists() else set()
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
     try:
-        text, reported = build(con, config.load(), date.today(),
-                               watch.load(config.ROOT / "watch.toml"), reported,
-                               manual.load_defs(), manual.read_log())
+        cfg, defs, log, today = config.load(), manual.load_defs(), manual.read_log(), date.today()
+        items = watch.load(config.ROOT / "watch.toml")
+        try:  # autopay items are extra: a problem there must not cost the whole health report
+            items = autopay.watch_items(con, cfg, defs, log, items, today)
+        except Exception as err:  # noqa: BLE001
+            items = items + [{"date": today, "account": "", "note": f"autopay items failed: {type(err).__name__}"}]
+        text, reported = build(con, cfg, today, items, reported, defs, log)
     finally:
         con.close()
     config.LOG_DIR.mkdir(exist_ok=True)
