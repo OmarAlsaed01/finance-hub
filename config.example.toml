@@ -4,11 +4,40 @@ max_requests_per_day = 8     # hard stop; SimpleFIN allows about 24
 stale_hours = 20             # `pull.py --if-stale` skips if the last good pull is newer
 backup_dir = "E:/finance-hub-backup"   # example only; set to your own drive
 
-# SimpleFIN has no account-type field. Tag each account yourself.
+# SimpleFIN has no account-type field. Tag each account yourself (see registry.py).
 # Key is "conn_id/account_id", exactly as report.py prints it.
-# "ignore" hides an account (for example an empty one) from the report and the
-# tools, and skips its backfill follow-up. Its data is still saved in raw/.
-[kinds]
-"conn-example-1/acct-example-1" = "checking"
-"conn-example-2/acct-example-2" = "card"
-"conn-example-2/acct-example-3" = "ignore"
+# kind:   free text (checking, card, hsa, 401k, ...)
+# status: active (default) | dormant (hidden from totals, flagged if its balance is
+#         ever non-zero) | excluded (hidden everywhere, no backfill follow-ups; its data
+#         is still saved in raw/)
+[accounts."conn-example-1/acct-example-1"]
+kind = "checking"
+
+[accounts."conn-example-2/acct-example-2"]
+kind = "hsa"
+status = "dormant"
+
+[accounts."conn-example-2/acct-example-3"]
+status = "excluded"
+
+# A dormant account whose value moves on its own (for example unvested RSUs): only flag
+# when its balance goes to $0 or its share count changes, and tag it in hub.py summary.
+[accounts."conn-example-3/acct-example-4"]
+kind = "rsu_unvested"
+status = "dormant"
+dormant_flag = "zero_or_shares"   # default "nonzero": flag any balance
+label = "unvested RSU (not in totals)"
+
+# Card statement cycles (cycles.py), keyed by the id hub.py summary shows: an account
+# key for a synced card, the manual.toml id for an unlinked one (dates only).
+# close_day / due_day: 1-31 or "last". The due date is the first due_day after the close.
+[cycles."conn-example-1/acct-example-5"]
+close_day = 12
+due_day = 5
+close_confirmed = true          # false = inferred; summary flags it
+saturday_paid_friday = false    # true if the issuer pays a Saturday due date the Friday before
+
+[cycles."card"]
+close_day = "last"
+due_day = "last"
+close_confirmed = true

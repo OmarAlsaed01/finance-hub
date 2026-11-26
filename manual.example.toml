@@ -1,0 +1,52 @@
+# Copy to manual.toml (git-ignored). Every number here is invented.
+# Accounts SimpleFIN can't see. Their history (true-ups, snapshots, events) goes in
+# manual_log.csv, written by manual.py. Signs follow SimpleFIN: money owed is negative.
+
+# A projected account: anchor + scheduled flows (+ interest if it has an APY).
+[[account]]
+id = "hsa"
+name = "Example HSA"
+type = "projected"
+in_flight_days = 5   # a true-up only asks about deposits dated this close before it
+
+[[account.flow]]       # explicit dates (holiday shifts are just a different date)
+amount = "100.00"
+dates = [2026-11-27, 2026-12-04, 2026-12-11, 2026-12-18, 2026-12-24]
+
+[[account.flow]]       # a repeating flow
+amount = "50.00"
+every_days = 7
+start = 2027-01-08
+stop = 2027-06-25      # optional
+
+[[account.expect]]     # checked by `python manual.py check`
+date = 2026-12-31
+balance = "1000.02"
+
+# A projected account with interest: APY compounded daily, posted monthly.
+[[account]]
+id = "savings"
+name = "Example Savings"
+type = "projected"
+interest_posting_day = "last"   # or a day number
+
+[[account.apy]]        # add a new entry when the rate changes
+rate = "0.035"
+from = 2026-01-01
+
+[[account.expect]]
+date = 2026-11-30
+balance = "10028.32"
+
+# A snapshot account: the last balance you entered, stale after stale_days.
+[[account]]
+id = "card"
+name = "Example Card"
+type = "snapshot"
+stale_days = 35
+
+# Matching manual_log.csv for these examples:
+# date,account,type,amount,not_included,note
+# 2026-11-20,hsa,trueup,500.02,,
+# 2026-11-21,savings,trueup,10000.00,,
+# 2026-11-21,card,snapshot,-30.00,,

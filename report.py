@@ -8,6 +8,7 @@ import sys
 import time
 
 import config
+import registry
 from parse_response import KNOWN_NOTICES
 
 
@@ -63,7 +64,8 @@ def main():
         print("No hub.sqlite yet. Run pull.py first.")
         return 1
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
-    rows = account_rows(con, config.load()["kinds"])
+    settings = registry.account_settings(config.load())
+    rows = account_rows(con, {k: v["kind"] for k, v in settings.items()})
     pulls, files = con.execute("SELECT COUNT(*), SUM(ok) FROM pulls").fetchone()
     print(f"Finance Hub first-pull report: {len(rows)} accounts, {pulls} pulls ({files or 0} usable)")
     # Errors that name no account or connection are notices about the request itself,
@@ -75,11 +77,12 @@ def main():
     for c, n in notes:
         if c not in KNOWN_NOTICES:  # these spoiled every account in their pulls
             print(f"UNKNOWN ERROR CODE, REVIEW: {c} x{n}")
-    ignored = [r for r in rows if r["kind"] == "ignore"]
-    rows = [r for r in rows if r["kind"] != "ignore"]
-    print(f"Ignored accounts (kind = \"ignore\" in config.toml): {len(ignored)}\n")
+    hidden = [r for r in rows if registry.status(settings, r["key"]) == "excluded"]
+    rows = [r for r in rows if registry.status(settings, r["key"]) != "excluded"]
+    print(f"Excluded accounts (status in config.toml): {len(hidden)}\n")
     for r in rows:
-        print(f"{r['inst']} / {r['name']}   [{r['key']}]   kind: {r['kind'] or '(not set)'}")
+        print(f"{r['inst']} / {r['name']}   [{r['key']}]   kind: {r['kind'] or '(not set)'}"
+              f"   status: {registry.status(settings, r['key'])}")
         print(f"  available balance sent: {_yn(r['avail'])}   pending rows: {_yn(r['pending'])} ({r['pending']})")
         print(f"  balance sign: {r['bal_sign']}   transactions: {r['pos']} positive, {r['neg']} negative")
         print(f"  history: {r['oldest'] or 'none'} to {r['newest'] or 'none'}   balance age: {r['bal_age_h']} h")

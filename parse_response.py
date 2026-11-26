@@ -63,6 +63,21 @@ def account_fields(acct: dict) -> dict:
             "balance_date": int(acct["balance-date"]) if acct.get("balance-date") else None}
 
 
+def holdings_fields(acct: dict):
+    """[(symbol, shares)] from an account's optional `holdings` list (investment accounts).
+    Only these two fields are kept; shares stay an exact decimal string."""
+    out = []
+    for h in acct.get("holdings") or []:
+        if not isinstance(h, dict) or h.get("shares") in (None, ""):
+            continue
+        try:
+            shares = Decimal(str(h["shares"]))
+        except InvalidOperation:
+            continue  # a malformed holding must not stop the rebuild; it just isn't counted
+        out.append((clean(str(h.get("symbol") or "")), str(shares)))
+    return out
+
+
 def txn_fields(txn: dict) -> dict:
     posted = int(txn.get("posted") or 0)
     return {"txn_id": str(txn["id"]), "posted_date": local_date(posted),

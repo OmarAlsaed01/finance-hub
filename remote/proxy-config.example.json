@@ -1,0 +1,7 @@
+{
+  "team_domain": "<your-team>.cloudflareaccess.com",
+  "aud": "<Application Audience (AUD) Tag of the FINANCE Access app, not the MFP one>",
+  "allowed_emails": ["<the email you log in to Access with>"],
+  "upstream": "http://127.0.0.1:8486",
+  "listen_port": 8487
+}

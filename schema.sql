@@ -66,6 +66,20 @@ CREATE TABLE transactions (         -- one row per transaction
     PRIMARY KEY (account_key, txn_id)
 );
 
+CREATE TABLE response_duplicates (  -- the same transaction id more than once in ONE response
+    pull_id     TEXT NOT NULL,       -- (the transactions key would otherwise collapse it silently)
+    account_key TEXT NOT NULL,
+    txn_id      TEXT NOT NULL,
+    times       INTEGER NOT NULL     -- how many times it appeared in that response
+);
+
+CREATE TABLE holdings (             -- one row per holding per pull, if SimpleFIN sends `holdings`
+    pull_id     TEXT NOT NULL,
+    account_key TEXT NOT NULL,
+    symbol      TEXT NOT NULL,       -- cleaned; '' if not sent
+    shares      TEXT NOT NULL        -- exact decimal string, e.g. '12.5'
+);
+
 CREATE TABLE meta (                 -- one row of facts about this build
     schema_version INTEGER NOT NULL,
     built_at       INTEGER NOT NULL,  -- differs every build, so --check ignores this table

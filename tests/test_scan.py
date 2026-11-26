@@ -23,6 +23,14 @@ class ScanTest(unittest.TestCase):
         rules = {"last4": r"(?<!\d)4321(?!\d)"}
         self.assertEqual(scan.find("card (4321)\nid 1432100", rules), [(1, "last4")])
 
+    def test_short_names_drop_the_last4_and_keep_multiword_names(self):
+        names = ["FAKE CHECKING (1234)", "Fake Card ...5678", "Crypto (9012)", "Fake Bank"]
+        self.assertEqual(scan.short_names(names), ["FAKE CHECKING", "Fake Bank", "Fake Card"])
+
+    def test_short_name_rule_is_case_sensitive(self):
+        rules = {"short": r"(?-i:\bFAKE CHECKING\b)"}
+        self.assertEqual(scan.find("e.g. FAKE CHECKING\nfake checking in prose", rules), [(1, "short")])
+
     def test_scanner_source_does_not_match_its_own_fixed_rules(self):
         with open(scan.__file__, encoding="utf-8") as f:
             self.assertEqual(scan.find(f.read(), scan.FIXED), [])

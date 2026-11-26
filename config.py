@@ -22,7 +22,9 @@ DEFAULTS = {
     # Where backup.py copies raw/ and config.toml. Empty means "not set up".
     "backup_dir": "",
     # account_key ("conn_id/account_id") -> kind ("checking", "card", ...).
-    "kinds": {},
+    "kinds": {},      # older shape, still read by registry.py
+    # account_key -> {kind, status}; see registry.py.
+    "accounts": {},
 }
 
 

@@ -38,6 +38,8 @@ def build(raw_dir, out_path):
     out_path = Path(out_path)
     out_path.unlink(missing_ok=True)
     pulls, errors, conns, accts, bals, txns = [], [], {}, {}, {}, {}
+    dups = {}  # (pull_id, account_key, txn_id) -> times seen in that one response
+    holdings = []  # (pull_id, account_key, symbol, shares): lets health spot a share-count change
     good_seen = {}  # account_key -> txn ids in that account's newest good pull
     files = raw_store.list_pulls(raw_dir)
 
@@ -70,9 +72,13 @@ def build(raw_dir, out_path):
                                   "balance_cents": a["balance_cents"],
                                   "available_cents": a["available_cents"],
                                   "balance_date": a["balance_date"], "good": int(good)}
+            holdings += [(pull_id, key, sym, shares) for sym, shares in pr.holdings_fields(raw_acct)]
             seen = set()
             for raw_txn in raw_acct.get("transactions") or []:
                 t = pr.txn_fields(raw_txn)
+                if t["txn_id"] in seen:  # the key below would collapse it silently
+                    k = (pull_id, key, t["txn_id"])
+                    dups[k] = dups.get(k, 1) + 1
                 seen.add(t["txn_id"])
                 prev_t = txns.get((key, t["txn_id"]))
                 txns[key, t["txn_id"]] = {
@@ -95,6 +101,9 @@ def build(raw_dir, out_path):
                                      "http_status", "ok", "kind", "account_filter"), p)) for p in pulls])
     _insert(con, "pull_errors", [dict(zip(("pull_id", "code", "msg", "conn_id", "account_id"), e))
                                  for e in errors])
+    _insert(con, "response_duplicates", [dict(zip(("pull_id", "account_key", "txn_id", "times"), k + (n,)))
+                                         for k, n in dups.items()])
+    _insert(con, "holdings", [dict(zip(("pull_id", "account_key", "symbol", "shares"), h)) for h in holdings])
     for table, rows in (("connections", conns), ("accounts", accts),
                         ("balances", bals), ("transactions", txns)):
         _insert(con, table, list(rows.values()))

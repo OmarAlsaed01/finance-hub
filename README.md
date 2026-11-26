@@ -89,6 +89,13 @@ powershell -ExecutionPolicy Bypass -File .\install_tasks.ps1
 | `python report.py` | Per-account report: kind, available balance, pending rows, signs, history range, errors |
 | `python backup.py` | Copies new `raw/` files and `config.toml` to `backup_dir` |
 | `python scan.py` | Checks what git would commit for personal data (`--staged`, `--history` for the hooks) |
+| `python health.py` | Writes `logs/health.md` (also runs after every pull) |
+| `python manual.py show` | Estimated balances of accounts SimpleFIN can't see |
+| `python manual.py trueup <acct> <date> <amount> --posted <date>` | Record an actual balance; prints the drift. Use `--none-posted` / `--all-posted` instead of `--posted` as fits |
+| `python manual.py snapshot <acct> <date> <amount>` | Record a snapshot (for example a card balance) |
+| `python manual.py event <acct> <date> <amount> [note]` | A one-off flow (top-up, transfer, Daily Cash) |
+| `python manual.py check` | Checks the `expect` lines in `manual.toml` |
+| `python hub.py summary [--json]` | Read-only: every balance with its as-of date and source (synced, estimated, snapshot), a totals block (net worth, cash, cards owed, invested, pending out), vested balances where set, plus the watch list |
 
 ## Files
 
@@ -108,7 +115,61 @@ powershell -ExecutionPolicy Bypass -File .\install_tasks.ps1
 | `report.py` | The first-pull report and the possible-duplicate check. |
 | `backup.py` | Weekly copy of `raw/` and `config.toml`. |
 | `install_tasks.ps1` | Registers the `FinanceHub-` scheduled tasks. |
+| `registry.py` | Per-account `kind` and `status` (active, dormant, excluded) from `config.toml`. |
+| `manual_model.py` | Math for accounts SimpleFIN can't see: schedules, true-ups, daily-compounded interest, drift. Pure `Decimal`. |
+| `manual.py` | Command line for those accounts. Reads `manual.toml`, appends to `manual_log.csv` (both git-ignored). |
+| `watch.py` | Expected transactions from `watch.toml` (git-ignored): seen, pending, not yet seen, missed. |
+| `health.py` | `logs/health.md` after every pull: accounts, duplicates, appeared/disappeared, errors, unlinked accounts, watch list. |
+| `manual_store.py` | Reads `manual.toml` and `manual_log.csv`; appends log rows. |
+| `hub.py` | `summary`: the one read-only view Claude reads to answer questions. |
+| `tools.py` | The connector's eight tools as plain Python (testable without the MCP package). |
+| `cycles.py` | Card statement cycles from `[cycles]` in `config.toml`: last/next close, due and pay dates; statement balance = balance minus transactions posted after the close. |
+| `transactions.py` | Read-only `transactions` tool: one account, a date range, descriptions re-cleaned, cut to 64 characters and labeled untrusted. |
+| `cashflow.py` | Read-only `cashflow` tool: money in and out of checking per week or month. |
+| `mcp_server.py` | The MCP server (part 1b) on `127.0.0.1:8486`. The only file that needs a package (`mcp`, pinned; `uv` installs it per script). |
+| `remote/` | A copy of `mcp-access-gateway`: the Access JWT proxy on `127.0.0.1:8487`, boot tasks in `\FinanceHub-MCP\`, and a kill switch that leaves the shared tunnel alone. |
 | `scan.py` | Personal-data scan. Fixed patterns plus real names and ids read live from the local database, so no real value is stored in the repo. |
+
+## Accounts SimpleFIN can't see
+
+Some accounts are not linked (an HSA at another provider, a savings account, a card). They live in two git-ignored files:
+
+- `manual.toml`: what each account is. **projected** accounts have scheduled flows and optional interest; **snapshot** accounts just hold the last balance you entered.
+- `manual_log.csv`: every true-up, snapshot and event, appended by `manual.py`, never edited.
+
+The math, in `manual_model.py`:
+
+- **Projected balance** = newest true-up (the anchor) + scheduled flows after it + one-off events after it + posted interest. Always labeled "estimated".
+- **Interest**: daily factor `f = (1 + APY)^(1/365) - 1`. Each day, `accrued += (balance + accrued) * f`; on the posting day the accrued amount is rounded to cents and added. A full month at a constant balance gives `balance * ((1 + APY)^(days/365) - 1)`.
+- **Drift** at a true-up = `actual - (projected - deposits that hadn't posted yet)`, so you can see how good each model is.
+- **Snapshot** accounts are flagged stale after `stale_days` (default 35).
+
+To true up: read the real balance, then run `python manual.py trueup <account> <date> <amount>`. If scheduled deposits fall within the cutoff (default 5 days) before that date, also say which are already in the balance: `--posted <date>` (repeat for each), `--none-posted` or `--all-posted`. Without one, it stops with an error listing the dates. Deposits not posted stay in the projection.
+
+Every `manual.py` command runs without prompts, so Claude can drive it:
+
+- `--json` prints results as JSON; `--dry-run` previews a true-up, snapshot or event (with the drift) and writes nothing.
+- `--source claude-chat` records who wrote a row (default `manual`).
+- Claude reads balances through `python hub.py summary --json` and writes only through `manual.py`; it never edits the config, toml, csv or raw files directly.
+
+## 🔌 Connector (part 1b)
+
+Claude reaches the hub through a narrow MCP connector, not a shell:
+
+```
+claude.ai ──► Cloudflare Access (your login only) ──► tunnel ──► remote/access_proxy.py :8487
+                                                                     │ re-checks the Access JWT
+                                                                     ▼
+                                                              mcp_server.py :8486 ──► tools.py
+```
+
+| Tool | Does |
+|---|---|
+| `summary` | Every balance with as-of date and source, plus the watch list. Read-only. |
+| `manual_show`, `manual_check` | Estimates and the expect checks. Read-only. |
+| `manual_trueup`, `manual_snapshot`, `manual_event` | Writes through `manual.py`. `dry_run` defaults to true; `source` is always `claude-chat`. |
+
+Only `transactions` returns descriptions, labeled `description_untrusted` (cleaned, 64 characters); no tool returns raw files, and no write tool takes description text. Run it locally with `uv run --script mcp_server.py`; the boot tasks come from `remote/install-tasks.ps1` (elevated PowerShell) once `remote/proxy-config.json` holds the finance Access app's details.
 
 ## Rules the code keeps
 
@@ -121,9 +182,10 @@ powershell -ExecutionPolicy Bypass -File .\install_tasks.ps1
 
 ## 🕳️ Known gaps
 
-- No account type from SimpleFIN. Set `kind` per account in `config.toml`; `ignore` hides an account.
+- No account type from SimpleFIN. Set `kind` and `status` per account in `config.toml`; a dormant account whose value moves on its own (unvested RSUs) can use `dormant_flag = "zero_or_shares"`.
+- Matching bank transfers into the savings projection waits until the daily pulls have run for a while; until then transfers are entered as `manual.py event` lines.
 - A re-linked institution may get new ids. `report.py` flags a possible duplicate; nothing is merged.
-- Part 1b (MCP server and gateway) is not built.
+- When the PC is off, the connector can't answer; Cloudflare returns its own error page, not a friendly "hub offline" message.
 - Any program running as your Windows user can decrypt the secret file.
 
 ## 🛠️ Development
@@ -137,6 +199,6 @@ Plain Python, one job per file, comments explain why. No dependencies without as
 The git hooks in `.git/hooks` run `scan.py` before every commit and push. They are not part of the repo, so recreate them on a new clone:
 
 ```powershell
-Set-Content .git/hooks/pre-commit "#!/bin/sh`nexec python scan.py --staged"
-Set-Content .git/hooks/pre-push "#!/bin/sh`nexec python scan.py --history"
+Set-Content .git/hooks/pre-commit "#!/bin/sh`npy -3.11 -V >/dev/null 2>&1 && exec py -3.11 scan.py --staged`nexec python scan.py --staged"
+Set-Content .git/hooks/pre-push "#!/bin/sh`npy -3.11 -V >/dev/null 2>&1 && exec py -3.11 scan.py --history`nexec python scan.py --history"
 ```

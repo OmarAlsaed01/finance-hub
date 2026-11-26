@@ -35,6 +35,7 @@ def live_rules(db_path=config.DB_PATH):
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         names = [r[0] for r in con.execute("SELECT name FROM accounts UNION SELECT name FROM connections")]
+        banks = [r[0] for r in con.execute("SELECT name FROM connections")]
         ids = [i for r in con.execute("SELECT conn_id, account_id FROM accounts") for i in r]
     finally:
         con.close()
@@ -42,15 +43,48 @@ def live_rules(db_path=config.DB_PATH):
     for n in names:
         if len(n) >= 4:
             rules[f"real name #{len(rules)}"] = re.escape(n)
+    # An institution's first word alone ("Example" from "Example Bank") names it too.
+    firsts = {b.split()[0] for b in banks if b.split() and len(b.split()[0]) >= 4}
+    for n in sorted(set(short_names(names + manual_names())) | firsts):
+        rules[f"real short name #{len(rules)}"] = rf"(?-i:\b{re.escape(n)}\b)"
+    for n in names:
         for last4 in re.findall(r"(?<!\d)(\d{4})(?!\d)", n):  # "(1234)" or "**1234" in names
             rules[f"real last-4 #{len(rules)}"] = rf"(?<!\d){last4}(?!\d)"
     for i in ids:
         if len(i) >= 6:
             rules[f"real SimpleFIN id #{len(rules)}"] = re.escape(i)
+    for amount in manual_amounts():
+        rules[f"real manual amount #{len(rules)}"] = rf"(?<![\d.]){re.escape(amount)}(?!\d)"
     user = getpass.getuser()
     if len(user) >= 4:
         rules["Windows username"] = rf"\b{re.escape(user)}\b"
     return rules
+
+
+def short_names(names):
+    """Each name without its "(1234)" or "...1234" suffix: a docstring that says "SOME CHECKING"
+    leaks as much as "SOME CHECKING (1234)". Only names of two or more words, matched with their
+    exact case, so generic words ("Crypto", "individual") in prose don't count as hits."""
+    out = {re.sub(r"[\s(.*#x-]*\d{4}\)?\s*$", "", n).strip() for n in names}
+    return sorted(n for n in out if len(n.split()) >= 2)
+
+
+def manual_names():
+    """Names of the accounts SimpleFIN can't see, from the git-ignored manual.toml."""
+    import manual  # local import, as in manual_amounts
+    return [str(a["name"]) for a in manual.load_defs().values() if a.get("name")]
+
+
+def manual_amounts():
+    """Real balances from the git-ignored manual files: true-up, snapshot and event amounts,
+    and `expect` balances. Signs are dropped so '-12.34' and '12.34' both match."""
+    import manual  # local import: the scanner should still run if this file is missing
+    found = {r["amount"].lstrip("-") for r in manual.read_log() if r.get("amount")}
+    for acct in manual.load_defs().values():
+        found |= {str(e["balance"]).lstrip("-") for e in acct.get("expect", [])}
+    # Real vested shares (e.g. a 401k's) from config.toml are just as personal as balances.
+    found |= {str(s["vested_pct"]) for s in (config.load().get("accounts") or {}).values() if s.get("vested_pct")}
+    return sorted(a for a in found if "." in a)  # whole numbers like 150 would match too much
 
 
 def find(text, rules):
@@ -68,7 +102,9 @@ def _git(*args):
 def sources(mode):
     """(label, text) pairs to scan."""
     if mode == "--staged":
-        yield "staged changes", _git("diff", "--cached", "--unified=0")
+        # Only what the commit adds: a line being removed (e.g. a leak being scrubbed) is no leak.
+        diff = _git("diff", "--cached", "--unified=0").splitlines()
+        yield "staged changes", "\n".join(l for l in diff if not (l.startswith("-") and not l.startswith("---")))
     elif mode == "--history":
         yield "commit history", _git("log", "-p", "--all", "--format=commit %H%n%an <%ae>%n%B")
     else:

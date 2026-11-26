@@ -127,6 +127,13 @@ class ValuesAndKeys(RebuildCase):
         self.assertEqual(self.q("SELECT balance_cents, available_cents FROM balances"), [(123456789, 10)])
         self.assertEqual(self.q("SELECT amount_cents FROM transactions ORDER BY txn_id"), [(-1230,), (7,)])
 
+    def test_holdings_keep_symbol_and_shares_only_and_skip_bad_rows(self):
+        a = acct("a")
+        a["holdings"] = [{"symbol": "FAKE", "shares": "12.50", "description": "IGNORED"},
+                         {"symbol": "BAD", "shares": "lots"}, {"symbol": "NONE"}]
+        self.save(response([a]))
+        self.assertEqual(self.q("SELECT account_key, symbol, shares FROM holdings"), [("conn-1/a", "FAKE", "12.50")])
+
     def test_missing_available_balance_is_null(self):
         self.save(response([acct("a")]))
         self.assertEqual(self.q("SELECT available_cents FROM balances"), [(None,)])

@@ -9,3 +9,10 @@ secret.dpapi
 # Python
 __pycache__/
 *.pyc
+# Real balances, anchors and watch items for accounts SimpleFIN can't see
+manual.toml
+manual_log.csv
+watch.toml
+# Connector copy: real Access config and logs stay local
+remote/proxy-config.json
+remote/logs/

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import config
 import raw_store
+import registry
 import rebuild
 import secret_store
 import simplefin_client
@@ -98,11 +99,12 @@ def run(fetch, raw_dir, db_path, cfg, clock=time.time, backfill=False,
         return 1
 
     # An account with no good older-window pull yet (new, or its follow-up failed) gets
-    # one follow-up for the older window. Accounts marked kind = "ignore" are skipped.
+    # one follow-up for the older window. Accounts with status "excluded" are skipped.
     # Stop at the first failure so a broken account can't burn the budget.
     seen_in = None if backfill else first_id
+    settings = registry.account_settings(cfg)
     needs = [(k, a) for k, a in windows.load_state(db_path, seen_in=seen_in).needs_backfill
-             if cfg["kinds"].get(k) != "ignore"]
+             if registry.status(settings, k) != "excluded"]
     for _, account_id in needs:
         start, end = windows.followup_window(int(clock()))
         res = puller.request(start, end, "followup", [account_id])
@@ -111,6 +113,15 @@ def run(fetch, raw_dir, db_path, cfg, clock=time.time, backfill=False,
     if needs:
         rebuild.rebuild(raw_dir, db_path)
     return 0
+
+
+def _health():
+    """Write logs/health.md. A failure here is logged but never fails the pull."""
+    try:
+        import health
+        health.main()
+    except Exception as e:
+        log.error("health report failed: %s", type(e).__name__)
 
 
 def main(argv=None) -> int:
@@ -128,8 +139,11 @@ def main(argv=None) -> int:
         if not args.dry_run:
             access_url = secret_store.load(config.SECRET_PATH)
             fetch = lambda s, e, a: simplefin_client.fetch_accounts(access_url, s, e, a)
-        return run(fetch, config.RAW_DIR, config.DB_PATH, config.load(), backfill=args.backfill,
+        code = run(fetch, config.RAW_DIR, config.DB_PATH, config.load(), backfill=args.backfill,
                    if_stale=args.if_stale, dry_run=args.dry_run, out=out)
+        if not args.dry_run:
+            _health()
+        return code
     except Exception as e:
         # Class and location only: exception text could carry data we must not log.
         tb = traceback.extract_tb(e.__traceback__)[-1]
