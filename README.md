@@ -172,6 +172,17 @@ claude.ai ──► Cloudflare Access (your login only) ──► tunnel ──�
 
 Only `transactions` returns descriptions, labeled `description_untrusted` (cleaned, 64 characters); no tool returns raw files, and no write tool takes description text. Run it locally with `uv run --script mcp_server.py`; the boot tasks come from `remote/install-tasks.ps1` (elevated PowerShell) once `remote/proxy-config.json` holds the finance Access app's details.
 
+Kill switches, smallest first:
+
+| To stop | Do this | From the phone? |
+|---|---|---|
+| A leaked grant or token | Cloudflare: the Finance Hub Access app → **Revoke existing tokens** | Yes |
+| Finance alone | Cloudflare: remove the shared **Only Omar** policy from the Finance Hub app (re-add it to restore) | Yes |
+| Every connector on the shared policy | Cloudflare: set **Only Omar** to Block | Yes |
+| The proxy and server on the PC | `remote\remote-switch.ps1 off` (elevated PowerShell) | No |
+
+The tunnel is shared with the MFP connector. This repo's `remote-switch.ps1` never stops it, but the MFP connector's `remote-switch.ps1 off` stops `cloudflared`, so it takes Finance down too.
+
 ## Rules the code keeps
 
 - A pull is good for an account only if that account is in the response and no error applies to it. An error naming no account applies to all of them, unless its code is a known notice (`gen.api`).

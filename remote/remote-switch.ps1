@@ -1,9 +1,12 @@
 # Kill switch for the Finance Hub connector. Run from an ELEVATED PowerShell:
 #   .\remote-switch.ps1 off      stop + disable the finance proxy and server (finance unreachable)
 #   .\remote-switch.ps1 on       re-enable and start them
-# Unlike the original gateway, this copy never stops cloudflared: the tunnel is shared with
-# the MFP connector. Blocking at Cloudflare (Access policy -> Block) also works from the phone.
 #   .\remote-switch.ps1 status   show what is running
+# Unlike the original gateway, this copy never stops cloudflared: the tunnel is shared with
+# the MFP connector. The MFP copy's "off" does stop it, which takes Finance down too.
+# From the phone, at Cloudflare: remove the shared "Only Omar" policy from the Finance Hub
+# Access app to block Finance alone (setting that policy to Block locks every app that uses
+# it); use the app's "Revoke existing tokens" to cut off a leaked grant.
 param(
     [Parameter(Mandatory)][ValidateSet("off", "on", "status")][string]$mode,
     [string]$TaskFolder = "\FinanceHub-MCP\"
