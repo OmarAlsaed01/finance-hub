@@ -8,7 +8,7 @@ Pulls balances and transactions from SimpleFIN once a day, keeps every response 
 
 ![Type](https://img.shields.io/badge/type-local%20tool-d97757)
 ![Version](https://img.shields.io/badge/version-0.1a-blue)
-![License](https://img.shields.io/badge/license-private-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-green)
 
 </div>
 
@@ -224,3 +224,7 @@ The git hooks in `.git/hooks` run `scan.py` before every commit and push. They a
 Set-Content .git/hooks/pre-commit "#!/bin/sh`npy -3.11 -V >/dev/null 2>&1 && exec py -3.11 scan.py --staged`nexec python scan.py --staged"
 Set-Content .git/hooks/pre-push "#!/bin/sh`npy -3.11 -V >/dev/null 2>&1 && exec py -3.11 scan.py --history`nexec python scan.py --history"
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
