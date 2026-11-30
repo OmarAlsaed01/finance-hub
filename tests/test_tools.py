@@ -67,6 +67,13 @@ class ToolsTest(unittest.TestCase):
         s = tools.summary("2026-12-01")  # no database yet: manual accounts only
         self.assertEqual({a["source"] for a in s["accounts"]}, {"estimated", "snapshot"})
 
+    def test_runway_without_a_database(self):
+        r = tools.runway(5, "2026-12-01")
+        self.assertEqual((len(r["days"]), r["variable_spend"]), (5, None))
+        for bad in ((0, None), (121, None), (30, "soon")):
+            with self.assertRaises(tools.ToolError):
+                tools.runway(*bad)
+
 
 if __name__ == "__main__":
     unittest.main()

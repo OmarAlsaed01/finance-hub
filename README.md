@@ -98,6 +98,7 @@ powershell -ExecutionPolicy Bypass -File .\install_tasks.ps1
 | `python watchlist.py add <date> <account> --note TEXT [--amount A] [--expires D]` | Add a watch item (amount signed: positive = money in) to `watch_log.csv` |
 | `python watchlist.py dismiss <id> --reason TEXT` | Drop a watch item by its id from the summary (`w-`, `t-` or `c-`) |
 | `python hub.py summary [--json]` | Read-only: every balance with its as-of date and source (synced, estimated, snapshot), a totals block (net worth, cash, cards owed, invested, pending out), vested balances where set, plus the watch list |
+| `python runway.py [--days 90] [--date D] [--json]` | Read-only: checking projected day by day, its low point, days below the floor, free cash, burn and runway months |
 
 ## Files
 
@@ -126,12 +127,15 @@ powershell -ExecutionPolicy Bypass -File .\install_tasks.ps1
 | `health.py` | `logs/health.md` after every pull: accounts, duplicates, appeared/disappeared, errors, unlinked accounts, watch list. |
 | `manual_store.py` | Reads `manual.toml` and `manual_log.csv`; appends log rows. |
 | `hub.py` | `summary`: the one read-only view Claude reads to answer questions. |
-| `tools.py`, `tools_write.py` | The connector's ten tools as plain Python (testable without the MCP package); the writes are in `tools_write.py`. |
+| `recurring.py` | Recurring runway entries from `[[runway.recurring]]`: schedules, holiday shifts, dated amounts, monthly burn. |
+| `spend.py` | The trailing 90-day spend average per checking and card account, minus own transfers, excluded patterns and recurring items. |
+| `runway.py`, `runway_cards.py`, `runway_view.py` | The read-only `runway` tool: the day-by-day projection, later card statements as estimates, and the output. |
+| `tools.py`, `tools_write.py` | The connector's eleven tools as plain Python (testable without the MCP package); the writes are in `tools_write.py`. |
 | `autopay.py` | Watch items for card autopays, built on the fly from each card's cycle and `pay_from`; a hand-written `watch.toml` or `watch_log.csv` item on the same date and account wins. |
 | `cycles.py` | Card statement cycles from `[cycles]` in `config.toml`: last/next close, due and pay dates; statement balance = balance minus transactions posted after the close. |
 | `transactions.py` | Read-only `transactions` tool: one account, a date range, descriptions re-cleaned, cut to 64 characters and labeled untrusted. |
 | `cashflow.py` | Read-only `cashflow` tool: money in and out of checking per week or month. |
-| `mcp_server.py` | The MCP server (part 1b) on `127.0.0.1:8486`. The only file that needs a package (`mcp`, pinned; `uv` installs it per script). |
+| `mcp_server.py`, `mcp_write.py` | The MCP server (part 1b) on `127.0.0.1:8486`; the write tools are declared in `mcp_write.py`. The only files that need a package (`mcp`, pinned; `uv` installs it per script). |
 | `remote/` | A copy of `mcp-access-gateway`: the Access JWT proxy on `127.0.0.1:8487`, boot tasks in `\FinanceHub-MCP\`, and a kill switch that leaves the shared tunnel alone. |
 | `scan.py` | Personal-data scan. Fixed patterns plus real names and ids read live from the local database, so no real value is stored in the repo. |
 
@@ -161,6 +165,10 @@ Every `manual.py` command runs without prompts, so Claude can drive it:
 ## Watch list writes
 
 `watch.toml` stays the hand-written file. Items added from the chat go to `watch_log.csv` through `watchlist.py` (tools `watch_add`, `watch_dismiss`), append-only: a change is a dismiss plus a new add. The summary's watch list merges `watch.toml`, open `watch_log.csv` adds and card autopays, minus dismissed ids. Ids: `w-<n>` for log items, `t-<8 hex>` for `watch.toml` items, `c-<8 hex>` for an autopay item (that one statement; the next one comes back by itself). An add with the same account, date and amount as an open item is refused with `duplicate_of`; at most 50 log items are open at once. Notes and reasons are cleaned and at most 60 characters.
+
+## Runway
+
+`python runway.py` (tool `runway`) walks checking forward day by day, 90 days by default. It starts from the checking balance minus holds, then adds your recurring entries (`[[runway.recurring]]` in `config.toml`, see `config.example.toml`), card autopays, signed watch items and checking's own 90-day average spend. Card spend builds up on each card and leaves checking on its pay date: the current statement from its cycle, later ones as estimates (charged so far, pending, the card's average and its recurring charges). It reports the low point, days below the checking floor, free cash (balance minus each `[runway.floors]` amount), burn (a month of spending, no income; yearly bills / 12, shared bills at your share) and runway months. It writes nothing. A big one-time payment is kept out of the spend average with a `[[runway.one_off]]` entry (date and amount). Descriptions are only matched against your own patterns, never returned. A watch.toml amount without a sign is listed in `skipped`, since its direction is unknown: write `-12.34` for money out.
 
 ## 🔌 Connector (part 1b)
 
@@ -209,6 +217,7 @@ The tunnel is shared with the MFP connector. This repo's `remote-switch.ps1` nev
 - A re-linked institution may get new ids. `report.py` flags a possible duplicate; nothing is merged.
 - When the PC is off, the connector can't answer; Cloudflare returns its own error page, not a friendly "hub offline" message.
 - Any program running as your Windows user can decrypt the secret file.
+- Runway's recurring entries are never checked against posted transactions, so a bill that posts a day or two early is counted again on its scheduled day until that day passes. Approximate watch amounts never match as "seen", so they stay counted until they expire.
 
 ## 🛠️ Development
 

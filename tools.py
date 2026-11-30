@@ -2,7 +2,7 @@
 be tested with unittest. mcp_server.py only wraps these functions.
 
 Rules (decided 2026-11-21):
-- Read-only: summary, manual_show, manual_check, transactions, cashflow.
+- Read-only: summary, manual_show, manual_check, transactions, cashflow, runway.
 - Writes live in tools_write.py: manual_trueup, manual_snapshot, manual_event (through
   manual.py) and watch_add, watch_dismiss (through watchlist.py). dry_run defaults to True,
   so a caller has to ask for a real write. `source` is always "claude-chat": not an input.
@@ -20,6 +20,7 @@ import hub
 import manual
 import manual_model as mm
 import registry
+import runway as runway_mod
 import transactions as txn_mod
 import watch
 import watch_store
@@ -65,6 +66,20 @@ def cashflow(start, end, period="month") -> dict:
             return cashflow_mod.flows(con, registry.account_settings(config.load()), s, e, period)
         except ValueError as err:
             raise ToolError(str(err)) from None
+
+
+def runway(days=90, start=None) -> dict:
+    """Checking projected day by day (runway.py). Read-only; no descriptions or patterns come back."""
+    first = _day(start) or date.today()
+    s = summary(str(first))
+    con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True) if config.DB_PATH.exists() else None
+    try:
+        return runway_mod.project(s, config.load(), con, first, int(days))
+    except ValueError as err:
+        raise ToolError(str(err)) from None
+    finally:
+        if con:
+            con.close()
 
 
 class _db:
