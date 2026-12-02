@@ -5,8 +5,8 @@ synced card, the manual.toml id for an unlinked one), so a due date can move wit
 code change:
 
   [cycles."conn_id/account_id"]
-  close_day = 12              # 1-31 or "last" (a short month uses its last day)
-  due_day = 5                 # 1-31 or "last"; the due date is the first one after the close
+  close_day = 10              # 1-31 or "last" (a short month uses its last day)
+  due_day = 6                 # 1-31 or "last"; the due date is the first one after the close
   close_confirmed = true      # false = inferred; summary says so instead of guessing
   saturday_pay = "friday"     # when autopay pulls for a Saturday due date: "friday",
   sunday_pay = "monday"       # "monday" or "same" (the weekend day itself)

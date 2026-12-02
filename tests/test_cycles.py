@@ -21,14 +21,14 @@ def ts(y, m, d):
 
 class DatesTest(unittest.TestCase):
     def test_close_and_due_dates(self):
-        c = cycles.validate({"k": {"close_day": 12, "due_day": 5}})["k"]
+        c = cycles.validate({"k": {"close_day": 10, "due_day": 6}})["k"]
         d = cycles.describe(c, date(2026, 11, 25))
         self.assertEqual((d["last_close"], d["statement_due"], d["next_close"], d["next_due"]),
-                         ("2026-11-12", "2026-12-05", "2026-12-12", "2027-01-05"))
+                         ("2026-11-10", "2026-12-06", "2026-12-10", "2027-01-06"))
 
     def test_due_in_the_same_month_as_the_close(self):
-        c = cycles.validate({"k": {"close_day": 3, "due_day": 28}})["k"]
-        self.assertEqual(cycles.describe(c, date(2026, 11, 25))["statement_due"], "2026-11-28")
+        c = cycles.validate({"k": {"close_day": 8, "due_day": 27}})["k"]
+        self.assertEqual(cycles.describe(c, date(2026, 11, 25))["statement_due"], "2026-11-27")
 
     def test_last_day_of_month_and_short_months(self):
         c = cycles.validate({"k": {"close_day": "last", "due_day": "last"}})["k"]
@@ -58,19 +58,19 @@ class DatesTest(unittest.TestCase):
         day, note = cycles.pay_date(sun, {"saturday_pay": "friday"})
         self.assertEqual(day, sun)
         self.assertIn("sunday_pay", note)
-        c = cycles.validate({"k": {"close_day": 12, "due_day": 5}})["k"]  # 2026-12-05 is a Saturday
+        c = cycles.validate({"k": {"close_day": 10, "due_day": 6}})["k"]  # 2026-12-06 is a Sunday
         d = cycles.describe(c, date(2026, 11, 25))
-        self.assertEqual(d["statement_pay_date"], "2026-12-05")
-        self.assertIn("saturday_pay", d["statement_pay_note"])
-        self.assertIsNone(d["next_pay_note"])  # 2027-01-05 is a Tuesday
+        self.assertEqual(d["statement_pay_date"], "2026-12-06")
+        self.assertIn("sunday_pay", d["statement_pay_note"])
+        self.assertIsNone(d["next_pay_note"])  # 2027-01-06 is a Wednesday
 
     def test_close_day_itself_counts_as_closed(self):
-        self.assertEqual(cycles.last_close(12, date(2026, 11, 12)), date(2026, 11, 12))
-        self.assertEqual(cycles.next_close(12, date(2026, 11, 12)), date(2026, 12, 12))
+        self.assertEqual(cycles.last_close(10, date(2026, 11, 10)), date(2026, 11, 10))
+        self.assertEqual(cycles.next_close(10, date(2026, 11, 10)), date(2026, 12, 10))
 
     def test_bad_settings_are_refused(self):
-        for bad in ({"close_day": 0, "due_day": 5}, {"close_day": 12, "due_day": "end"}, {"due_day": 5},
-                    {"close_day": 12, "due_day": 5, "sunday_pay": "tuesday"}):
+        for bad in ({"close_day": 0, "due_day": 6}, {"close_day": 10, "due_day": "end"}, {"due_day": 6},
+                    {"close_day": 10, "due_day": 6, "sunday_pay": "tuesday"}):
             with self.assertRaises(ValueError):
                 cycles.validate({"k": bad})
 
@@ -82,7 +82,7 @@ class StatementTest(unittest.TestCase):
         raw, db = Path(self._d.name) / "raw", Path(self._d.name) / "hub.sqlite"
         card = acct("c", conn="b1", name="Fake Card", balance="-130.00", txns=[
             txn("1", "-40.00", ts(2026, 10, 20)),           # before the close: in the statement
-            txn("2", "-25.00", ts(2026, 11, 12)),           # on the close day: in the statement
+            txn("2", "-25.00", ts(2026, 11, 10)),           # on the close day: in the statement
             txn("3", "-70.00", ts(2026, 11, 14)),           # after: new charge
             txn("4", "30.00", ts(2026, 11, 20)),            # after: a payment
             txn("5", "-9.99", 0, pending=True),             # pending: never counted
@@ -92,8 +92,8 @@ class StatementTest(unittest.TestCase):
         rebuild.rebuild(raw, db)
         self.con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
         self.addCleanup(self.con.close)
-        self.cfg = {"cycles": {"b1/c": {"close_day": 12, "due_day": 5, "close_confirmed": True},
-                               "b1/s": {"close_day": 12, "due_day": 5},
+        self.cfg = {"cycles": {"b1/c": {"close_day": 10, "due_day": 6, "close_confirmed": True},
+                               "b1/s": {"close_day": 10, "due_day": 6},
                                "manual_card": {"close_day": "last", "due_day": "last"}}}
 
     def summary(self):
@@ -104,12 +104,12 @@ class StatementTest(unittest.TestCase):
 
     def test_statement_from_history(self):
         c = self.summary()["b1/c"]["cycle"]
-        # balance -130 minus (-70 + 30) posted after Nov 12 = -90 at the close
+        # balance -130 minus (-70 + 30) posted after Nov 10 = -90 at the close
         self.assertEqual((c["statement_balance"], c["since_close"], c["payments_since_close"], c["statement_remaining"]),
                          ("-90.00", "-40.00", "30.00", "-60.00"))
         self.assertEqual(c["charges_since_close"], "-70.00")  # debits only: the -70 charge, not the payment
         self.assertTrue(c["close_confirmed"])
-        self.assertEqual(c["statement_due"], "2026-12-05")
+        self.assertEqual(c["statement_due"], "2026-12-06")
 
     def test_short_history_gives_no_statement(self):
         c = self.summary()["b1/s"]["cycle"]
@@ -137,7 +137,7 @@ class StatementTest(unittest.TestCase):
         self.assertIn("closed 2026-10-31, due 2026-11-30", text)
 
     def test_a_bad_entry_marks_only_that_card(self):
-        self.cfg["cycles"]["b1/s"] = {"close_day": 40, "due_day": 5}
+        self.cfg["cycles"]["b1/s"] = {"close_day": 40, "due_day": 6}
         s = self.summary()
         self.assertIn("close_day", s["b1/s"]["cycle"]["error"])
         self.assertEqual(s["b1/c"]["cycle"]["statement_balance"], "-90.00")

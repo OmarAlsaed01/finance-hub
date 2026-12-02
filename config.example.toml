@@ -32,8 +32,8 @@ label = "unvested RSU (not in totals)"
 # key for a synced card, the manual.toml id for an unlinked one (dates only).
 # close_day / due_day: 1-31 or "last". The due date is the first due_day after the close.
 [cycles."conn-example-1/acct-example-5"]
-close_day = 12
-due_day = 5
+close_day = 10
+due_day = 6
 close_confirmed = true          # false = inferred; summary flags it
 pay_from = "CHECKING"           # autopay account (key or name part): adds an autopay watch item
 saturday_pay = "friday"         # Saturday due date: autopay pulls "friday", "monday" or "same"

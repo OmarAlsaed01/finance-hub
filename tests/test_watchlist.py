@@ -42,7 +42,7 @@ class WatchListTest(unittest.TestCase):
         self.addCleanup(self._d.cleanup)
         d = Path(self._d.name)
         card = acct("c", conn="b1", name="Fake Card", balance="-130.00", txns=[
-            txn("1", "-40.00", ts(2026, 10, 20)), txn("2", "-25.00", ts(2026, 11, 12)),
+            txn("1", "-40.00", ts(2026, 10, 20)), txn("2", "-25.00", ts(2026, 11, 10)),
             txn("3", "-70.00", ts(2026, 11, 14)), txn("4", "30.00", ts(2026, 11, 20))])
         accounts = [card, acct("k", conn="b1", name="Fake Checking", balance="500.00"),
                     acct("v", conn="b1", name="Fake Savings", balance="900.00")]
@@ -50,7 +50,7 @@ class WatchListTest(unittest.TestCase):
         rebuild.rebuild(d / "raw", d / "hub.sqlite")
         (d / "manual.toml").write_text(MANUAL, encoding="utf-8")
         self.log = d / "watch_log.csv"
-        self.cfg = dict(config.DEFAULTS, cycles={"b1/c": {"close_day": 12, "due_day": 5, "pay_from": "Fake Checking"}})
+        self.cfg = dict(config.DEFAULTS, cycles={"b1/c": {"close_day": 10, "due_day": 6, "pay_from": "Fake Checking"}})
         for target, name, value in ((config, "DB_PATH", d / "hub.sqlite"), (config, "ROOT", d),
                                     (manual_store, "LOG_PATH", d / "manual_log.csv"),
                                     (manual_store, "DEFS_PATH", d / "manual.toml"), (watch_store, "LOG_PATH", self.log)):
@@ -121,7 +121,7 @@ class WatchListTest(unittest.TestCase):
         self.assertEqual(len(watch_store.read_log()), 1)
 
     def test_duplicate_of_an_autopay_item(self):
-        res = self.run_("add", date="2026-12-05", amount="-60.00")
+        res = self.run_("add", date="2026-12-06", amount="-60.00")
         self.assertEqual(res["duplicate_of"], self.autopay_id())
 
     def test_at_most_fifty_open(self):
@@ -176,7 +176,7 @@ class WatchListTest(unittest.TestCase):
             self.assertRegex(w["id"], r"^(w-\d+|[tc]-[0-9a-f]{8})$")
 
     def test_a_dismissed_hand_item_does_not_hide_the_autopay(self):
-        self.run_("add", date="2026-12-05", note="typed in")   # same date and account: covers the autopay
+        self.run_("add", date="2026-12-06", note="typed in")   # same date and account: covers the autopay
         self.assertFalse([w for w in self.watch() if w["source"] == "cycle"])
         self.run_("dismiss", id="w-1")
         self.assertTrue([w for w in self.watch() if w["source"] == "cycle"])
@@ -236,8 +236,8 @@ class StoreTest(unittest.TestCase):
         it = {"date": "2026-11-28", "account": "Fake Checking", "amount": "12.34", "note": "x"}
         self.assertEqual(watch_store.toml_id(it), watch_store.toml_id(dict(it)))
         self.assertNotIn("Fake", watch_store.toml_id(it))
-        self.assertNotEqual(watch_store.cycle_id("b1/c", "2026-11-12"), watch_store.cycle_id("b1/c", "2026-12-12"))
-        self.assertNotIn("b1", watch_store.cycle_id("b1/c", "2026-11-12"))
+        self.assertNotEqual(watch_store.cycle_id("b1/c", "2026-11-10"), watch_store.cycle_id("b1/c", "2026-12-10"))
+        self.assertNotIn("b1", watch_store.cycle_id("b1/c", "2026-11-10"))
 
     def test_log_items_drop_dismissed(self):
         rows = [{"id": "w-1", "action": "add", "date": "2026-12-01", "account": "b1/k", "amount": "-1.00"},

@@ -30,7 +30,7 @@ def rec(label, account, value, **kw):
 
 CFG = {
     "accounts": {"b1/k": {"kind": "checking"}, "b1/c": {"kind": "card"}},
-    "cycles": {"b1/c": {"close_day": 12, "due_day": 5, "pay_from": "Fake Checking"}},
+    "cycles": {"b1/c": {"close_day": 10, "due_day": 6, "pay_from": "Fake Checking"}},
     "runway": {
         "holidays": [date(2026, 12, 25)],
         "exclude_patterns": ["FAKE SAVINGS XFER"],
@@ -65,7 +65,7 @@ class RunwayTest(unittest.TestCase):
         card = acct("c", conn="b1", name="Fake Card", balance="-70.00", txns=[
             txn("6", "-60.00", ts(10, 28), "FAKE SHOP"),
             txn("7", "30.00", ts(11, 4), "FAKE PAYMENT THANK YOU"),
-            txn("8", "-40.00", ts(11, 14), "FAKE SHOP"),           # after the Nov 12 close
+            txn("8", "-40.00", ts(11, 14), "FAKE SHOP"),           # after the Nov 10 close
             txn("9", "-10.00", ts(11, 24), "FAKE SHOP", pending=True),
         ])
         for a in (checking, card):
@@ -122,13 +122,13 @@ class RunwayTest(unittest.TestCase):
         self.assertTrue(notes and all(n.endswith("; date not known yet") for n in notes))
 
     def test_current_statement_from_the_watch_list(self):
-        self.assertIn(("autopay", "autopay for Fake Bank b1 / Fake Card, statement closed 2026-11-12", "-30.00"),
-                      self.items("2026-12-05"))
+        self.assertIn(("autopay", "autopay for Fake Bank b1 / Fake Card, statement closed 2026-11-10", "-30.00"),
+                      self.items("2026-12-06"))
 
     def test_next_statement_estimate(self):
-        # 40.00 charged since the close + 10.00 pending + 18 days x 3.33 + 12.00 recurring on Dec 1
-        [(kind, _, amount)] = self.items("2027-01-05")
-        self.assertEqual((kind, amount), ("autopay estimate", "-122.00"))
+        # 40.00 charged since the close + 10.00 pending + 16 days x 3.33 + 12.00 recurring on Dec 1
+        [(kind, _, amount)] = self.items("2027-01-06")
+        self.assertEqual((kind, amount), ("autopay estimate", "-115.33"))
 
     def test_holiday_shift_and_watch_replaces_recurring(self):
         self.assertEqual([x[1] for x in self.items("2026-12-24")], ["pay"])
